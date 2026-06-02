@@ -57,33 +57,61 @@ class UserController extends Controller
 }
     
     public function contactUs(Request $request)
-    {
-        $rules = [
-            'name' => 'required|string',
-            'email' => 'nullable|email',
-            'phone_number' => 'nullable',
-            'address' => 'nullable',
-            'subject' => 'required',
-            'message' => 'required',
+{
+    $rules = [
+        'message' => 'required|string',
+        'subject' => 'nullable|string|max:255',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+
+    try {
+        $user = parent::decryptToken();
+
+        $name = $user->full_name ;
+        $name = $name !== '' ? $name : null;
+
+        $this->ContactUs::create([
+            'name'         => $name,
+            'email'        => $user->email ?? null,
+            'phone_number' => $user->phone_number ?? null,
+            'subject'      => $validated['subject'] ?? null,
+            'message'      => $validated['message'],
+        ]);
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.contactRequestSubmitted"),
         ];
-
-        $validated = $this->validateRequest($request, $rules);
-
-        try {
-            $contactUs = $this->ContactUs::create($validated);
-
-            $response = [
-                "status" => parent::statusCode("success"),
-                "message" => __("messages.contactuscreated"),
-                "data" => $contactUs,
-            ];
-        } catch (\Exception $e) {
-            $response = [
-                "status" => parent::statusCode("error"),
-                "message" => $e->getMessage(),
-            ];
-        }
-
-        return parent::sendResponse($response);
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
     }
+
+    return parent::sendResponse($response);
+}
+
+public function getSelfProfile()
+{
+    try {
+        $user = parent::decryptToken();
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.profileFetched"),
+            "data"    => $user,
+        ];
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
+
 }

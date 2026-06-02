@@ -25,6 +25,7 @@ return [
     'notauthenticated' => 'Not authenticated.',
     'otpsend' => 'Otp sent successfully.',
     'contactuscreated' => 'Contact request submitted successfully.',
+    'profileFetched' => 'Profile fetched successfully.',
 
     
     

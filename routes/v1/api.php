@@ -23,6 +23,8 @@ Route::controller(UserController::class)->middleware('auth:sanctum')->prefix('v1
     Route::post('/update/profile', 'updateProfile');
     Route::post('/contact/us', 'contactUs');
     Route::post('/logout', 'logout');
+    Route::get('/self/profile', 'getSelfProfile');
+    
 
 });
 
