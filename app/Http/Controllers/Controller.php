@@ -3,6 +3,12 @@
 namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\ContactUs;
+use App\Models\Team;
+use App\Models\League;
+use App\Models\Fixture;
+use App\Models\FixtureEvent;
+use App\Models\FixtureStatistic;
+use App\Models\FixtureLineup;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
@@ -25,7 +31,12 @@ abstract class Controller
     public function __construct(){
         $this->User = new User();
         $this->ContactUs = new ContactUs();
-
+        $this->League = new League();
+        $this->Team = new Team();
+        $this->Fixture = new Fixture();
+        $this->FixtureEvent = new FixtureEvent();
+        $this->FixtureStatistic = new FixtureStatistic();
+        $this->FixtureLineup = new FixtureLineup();
 
     }
     
