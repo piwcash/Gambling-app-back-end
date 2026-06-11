@@ -9,6 +9,8 @@ use App\Models\Fixture;
 use App\Models\FixtureEvent;
 use App\Models\FixtureStatistic;
 use App\Models\FixtureLineup;
+use App\Models\Player;
+use App\Models\Standing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +39,8 @@ abstract class Controller
         $this->FixtureEvent = new FixtureEvent();
         $this->FixtureStatistic = new FixtureStatistic();
         $this->FixtureLineup = new FixtureLineup();
+        $this->Player = new Player();
+        $this->Standing = new Standing();
 
     }
     

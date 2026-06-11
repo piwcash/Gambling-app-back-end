@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('sportmonks_id')->unique();
             $table->foreignId('team_id')->nullable()->constrained('teams')->nullOnDelete();
-            $table->string('name');
+            $table->string('name')->nullable();
             $table->string('display_name')->nullable();
             $table->unsignedBigInteger('position_id')->nullable();
             $table->string('image_path')->nullable();

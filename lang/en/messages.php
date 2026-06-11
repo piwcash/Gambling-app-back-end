@@ -26,7 +26,16 @@ return [
     'otpsend' => 'Otp sent successfully.',
     'contactuscreated' => 'Contact request submitted successfully.',
     'profileFetched' => 'Profile fetched successfully.',
-
+    'leaguesFetched' => 'Leagues fetched successfully.',
+    'somethingWentWrong' => 'Something went wrong. Please try again.',
+    'leaguesFetched' => 'Leagues fetched successfully.',
+    'fixturesFetched' => 'Fixtures fetched successfully.',
+    'fixtureDetailsFetched' => 'Fixture details fetched successfully.',
+    'fixtureLineupsFetched' => 'Fixture lineups fetched successfully.',
+    'fixtureStatisticsFetched' => 'Fixture statistics fetched successfully.',
+    'standingsFetched' => 'Standings fetched successfully.',
+    'fixturePlayersFetched' => 'Fixture players fetched successfully.',
+    'fixtureNotFound' => 'Fixture not found.',    
     
     
     

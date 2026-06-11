@@ -8,6 +8,8 @@ use App\Models\Fixture;
 use App\Models\FixtureEvent;
 use App\Models\FixtureStatistic;
 use App\Models\FixtureLineup;
+use App\Models\Player;
+use App\Models\Standing;
 use Illuminate\Support\Facades\Http;
 
 class SportMonksService
@@ -107,31 +109,35 @@ public function syncTeams()
     return true;
 }
 
-public function syncFixturesByDate(string $date)
+public function syncFixtures()
 {
-    $response = $this->request(
-        "fixtures/date/{$date}",
+    $leagueIds = League::where('active', 1)
+        ->pluck('sportmonks_id')
+        ->implode(',');
+
+    $from = now()->subDays(7)->format('Y-m-d');
+    $to   = now()->addDays(30)->format('Y-m-d');
+
+    $fixtures = $this->getAllPages(
+        "fixtures/between/{$from}/{$to}",
         [
-            'include' => 'participants;scores'
+            'include' => 'participants;scores',
+            'filters' => "fixtureLeagues:{$leagueIds}"
         ]
     );
 
-    if (empty($response['data'])) {
-        return false;
-    }
-
-    foreach ($response['data'] as $fixture) {
+    foreach ($fixtures as $fixture) {
 
         $homeSportmonksId = null;
         $awaySportmonksId = null;
 
         foreach ($fixture['participants'] ?? [] as $participant) {
 
-            if (($participant['meta']['location'] ?? null) === 'home') {
+            if (($participant['meta']['location'] ?? '') === 'home') {
                 $homeSportmonksId = $participant['id'];
             }
 
-            if (($participant['meta']['location'] ?? null) === 'away') {
+            if (($participant['meta']['location'] ?? '') === 'away') {
                 $awaySportmonksId = $participant['id'];
             }
         }
@@ -178,15 +184,15 @@ public function syncFixturesByDate(string $date)
                 'sportmonks_id' => $fixture['id']
             ],
             [
-                'league_id'   => $league->id,
-                'home_team_id'=> $homeTeam->id,
-                'away_team_id'=> $awayTeam->id,
-                'season_id'   => $fixture['season_id'] ?? null,
-                'state_id'    => $fixture['state_id'] ?? null,
-                'starting_at' => $fixture['starting_at'],
-                'home_score'  => $homeScore,
-                'away_score'  => $awayScore,
-                'result_info' => $fixture['result_info'] ?? null,
+                'league_id'    => $league->id,
+                'home_team_id' => $homeTeam->id,
+                'away_team_id' => $awayTeam->id,
+                'season_id'    => $fixture['season_id'] ?? null,
+                'state_id'     => $fixture['state_id'] ?? null,
+                'starting_at'  => $fixture['starting_at'],
+                'home_score'   => $homeScore,
+                'away_score'   => $awayScore,
+                'result_info'  => $fixture['result_info'] ?? null,
             ]
         );
     }
@@ -199,7 +205,7 @@ public function syncFixtureDetails(Fixture $fixture)
     $response = $this->request(
         "fixtures/{$fixture->sportmonks_id}",
         [
-            'include' => 'events;lineups;statistics'
+            'include' => 'events;lineups;statistics;scores'
         ]
     );
 
@@ -209,10 +215,107 @@ public function syncFixtureDetails(Fixture $fixture)
 
     $data = $response['data'];
 
-  // Sync Events
-   
+    //Update Fixture Score
+
+    $homeScore = $fixture->home_score ?? 0;
+    $awayScore = $fixture->away_score ?? 0;
+
+    foreach ($data['scores'] ?? [] as $score) {
+
+        if (($score['description'] ?? '') !== 'CURRENT') {
+            continue;
+        }
+
+        if (($score['score']['participant'] ?? '') === 'home') {
+            $homeScore = $score['score']['goals'] ?? 0;
+        }
+
+        if (($score['score']['participant'] ?? '') === 'away') {
+            $awayScore = $score['score']['goals'] ?? 0;
+        }
+    }
+
+    $fixture->update([
+        'home_score' => $homeScore,
+        'away_score' => $awayScore,
+    ]);
+
+    //Lineups + Players
+
+    FixtureLineup::where(
+        'fixture_id',
+        $fixture->id
+    )->delete();
+
+    foreach ($data['lineups'] ?? [] as $lineup) {
+
+        $team = Team::where(
+            'sportmonks_id',
+            $lineup['team_id'] ?? null
+        )->first();
+
+        if (!$team || empty($lineup['player_id'])) {
+            continue;
+        }
+
+        $player = Player::updateOrCreate(
+            [
+                'sportmonks_id' => $lineup['player_id']
+            ],
+            [
+                'team_id'      => $team->id,
+                'name'         => $lineup['player_name'] ?? null,
+                'display_name' => $lineup['player_name'] ?? null,
+                'position_id'  => $lineup['position_id'] ?? null,
+                'image_path'   => $lineup['image_path'] ?? null,
+                'date_of_birth'=> $lineup['date_of_birth'] ?? null 
+            ]
+        );
+
+        FixtureLineup::create([
+            'fixture_id'    => $fixture->id,
+            'team_id'       => $team->id,
+            'player_id'     => $player->id,
+            'jersey_number' => $lineup['jersey_number'] ?? null,
+            'position_id'   => $lineup['position_id'] ?? null,
+            'lineup_type'   => $lineup['type_id'] ?? null,
+            'rating'        => $lineup['rating'] ?? null,
+            'stats'         => json_encode($lineup),
+        ]);
+    }
+
+    //Events
 
     foreach ($data['events'] ?? [] as $event) {
+
+        $team = Team::where(
+            'sportmonks_id',
+            $event['participant_id'] ?? null
+        )->first();
+
+        $player = null;
+
+        if (!empty($event['player_id'])) {
+
+            $player = Player::where(
+                'sportmonks_id',
+                $event['player_id']
+            )->first();
+
+            if (!$player && !empty($event['player_name'])) {
+
+                $player = Player::updateOrCreate(
+                    [
+                        'sportmonks_id' => $event['player_id']
+                    ],
+                    [
+                        'team_id'      => $team?->id,
+                        'name'         => $event['player_name'],
+                        'display_name' => $event['player_name'],
+                    ]
+                );
+            }
+        }
 
         FixtureEvent::updateOrCreate(
             [
@@ -220,52 +323,184 @@ public function syncFixtureDetails(Fixture $fixture)
             ],
             [
                 'fixture_id'    => $fixture->id,
-                'team_id'       => null,
-                'player_id'     => null,
+                'team_id'       => $team?->id,
+                'player_id'     => $player?->id,
                 'minute'        => $event['minute'] ?? null,
                 'event_type_id' => $event['type_id'] ?? null,
-                'payload'       => $event,
+                'payload'       => json_encode($event),
             ]
         );
     }
 
+    // Statistics
+    
 
-    // Sync Statistics
-   
+    FixtureStatistic::where(
+        'fixture_id',
+        $fixture->id
+    )->delete();
 
     foreach ($data['statistics'] ?? [] as $statistic) {
 
-        FixtureStatistic::updateOrCreate(
-            [
-                'sportmonks_statistic_id' => $statistic['id']
-            ],
-            [
-                'fixture_id'     => $fixture->id,
-                'participant_id' => $statistic['participant_id'] ?? null,
-                'type_id'        => $statistic['type_id'] ?? null,
-                'value'          => $statistic['data']['value'] ?? null,
-                'location'       => $statistic['location'] ?? null,
-            ]
-        );
+        FixtureStatistic::create([
+            'fixture_id'     => $fixture->id,
+            'participant_id' => $statistic['participant_id'] ?? null,
+            'type_id'        => $statistic['type_id'] ?? null,
+            'location'       => $statistic['location'] ?? null,
+            'value'          => $statistic['data']['value'] ?? null,
+        ]);
     }
 
-    // Sync Lineups
-    
-    foreach ($data['lineups'] ?? [] as $lineup) {
+    return true;
+}
 
-        FixtureLineup::updateOrCreate(
+private function extractStandingStats(array $details): array
+{
+    $stats = [
+        'played'        => 0,
+        'won'           => 0,
+        'drawn'         => 0,
+        'lost'          => 0,
+        'goals_for'     => 0,
+        'goals_against' => 0,
+    ];
+
+    foreach ($details as $detail) {
+
+        $value = (int) ($detail['value'] ?? 0);
+
+        $name = strtolower(
+            ($detail['type']['name'] ?? '') . ' ' .
+            ($detail['type']['code'] ?? '') . ' ' .
+            ($detail['type']['developer_name'] ?? '')
+        );
+
+        if (
+            str_contains($name, 'played') ||
+            str_contains($name, 'matches played')
+        ) {
+            $stats['played'] = $value;
+        }
+
+        if (
+            str_contains($name, 'won') ||
+            str_contains($name, 'wins')
+        ) {
+            $stats['won'] = $value;
+        }
+
+        if (
+            str_contains($name, 'draw') ||
+            str_contains($name, 'drawn')
+        ) {
+            $stats['drawn'] = $value;
+        }
+
+        if (
+            str_contains($name, 'lost') ||
+            str_contains($name, 'loss')
+        ) {
+            $stats['lost'] = $value;
+        }
+
+        if (
+            str_contains($name, 'goals for') ||
+            str_contains($name, 'goals scored') ||
+            str_contains($name, 'scored')
+        ) {
+            $stats['goals_for'] = $value;
+        }
+
+        if (
+            str_contains($name, 'goals against') ||
+            str_contains($name, 'conceded')
+        ) {
+            $stats['goals_against'] = $value;
+        }
+    }
+
+    return $stats;
+}
+
+public function syncStandings()
+{
+    $seasonIds = Fixture::whereNotNull('season_id')
+        ->select('season_id')
+        ->distinct()
+        ->pluck('season_id');
+
+    if ($seasonIds->isEmpty()) {
+        return false;
+    }
+
+    foreach ($seasonIds as $seasonId) {
+
+        $response = $this->request(
+            "standings/seasons/{$seasonId}",
             [
-                'sportmonks_lineup_id' => $lineup['id']
-            ],
-            [
-                'fixture_id' => $fixture->id,
-                'team_id'    => $lineup['team_id'] ?? null,
-                'player_id'  => $lineup['player_id'] ?? null,
-                'position_id'=> $lineup['position_id'] ?? null,
-                'jersey_number' => $lineup['jersey_number'] ?? null,
-                'formation_position' => $lineup['formation_position'] ?? null,
+                'include' => 'participant;details'
             ]
         );
+
+        if (empty($response['data'])) {
+            continue;
+        }
+
+        foreach ($response['data'] as $standing) {
+
+            $league = League::where(
+                'sportmonks_id',
+                $standing['league_id'] ?? null
+            )->first();
+
+            if (!$league) {
+                continue;
+            }
+
+            $team = Team::where(
+                'sportmonks_id',
+                $standing['participant_id'] ?? null
+            )->first();
+
+            if (!$team && !empty($standing['participant'])) {
+
+                $team = Team::updateOrCreate(
+                    [
+                        'sportmonks_id' => $standing['participant']['id']
+                    ],
+                    [
+                        'name'       => $standing['participant']['name'] ?? null,
+                        'short_code' => $standing['participant']['short_code'] ?? null,
+                        'image_path' => $standing['participant']['image_path'] ?? null,
+                    ]
+                );
+            }
+
+            if (!$team) {
+                continue;
+            }
+
+            $stats = $this->extractStandingStats(
+                $standing['details'] ?? []
+            );
+
+            Standing::updateOrCreate(
+                [
+                    'league_id' => $league->id,
+                    'team_id'   => $team->id,
+                ],
+                [
+                    'position'      => $standing['position'] ?? 0,
+                    'played'        => $stats['played'],
+                    'won'           => $stats['won'],
+                    'drawn'         => $stats['drawn'],
+                    'lost'          => $stats['lost'],
+                    'goals_for'     => $stats['goals_for'],
+                    'goals_against' => $stats['goals_against'],
+                    'points'        => $standing['points'] ?? 0,
+                ]
+            );
+        }
     }
 
     return true;

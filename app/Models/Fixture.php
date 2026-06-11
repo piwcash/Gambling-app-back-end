@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Fixture extends Model
 {
     protected $guarded = [];
-    
+
     public function league()
     {
         return $this->belongsTo(League::class);
@@ -15,12 +15,12 @@ class Fixture extends Model
 
     public function homeTeam()
     {
-        return $this->belongsTo(Team::class,'home_team_id');
+        return $this->belongsTo(Team::class, 'home_team_id');
     }
 
     public function awayTeam()
     {
-        return $this->belongsTo(Team::class,'away_team_id');
+        return $this->belongsTo(Team::class, 'away_team_id');
     }
 
     public function events()
@@ -31,5 +31,10 @@ class Fixture extends Model
     public function lineups()
     {
         return $this->hasMany(FixtureLineup::class);
+    }
+
+    public function statistics()
+    {
+        return $this->hasMany(FixtureStatistic::class);
     }
 }

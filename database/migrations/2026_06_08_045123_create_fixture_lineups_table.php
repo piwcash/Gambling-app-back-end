@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('fixture_id')->constrained()->cascadeOnDelete();
             $table->foreignId('team_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('player_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('player_id')->nullable()->constrained()->cascadeOnDelete();
             $table->integer('jersey_number')->nullable();
             $table->integer('position_id')->nullable();
             $table->integer('lineup_type')->nullable();

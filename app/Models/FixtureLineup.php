@@ -6,5 +6,5 @@ use Illuminate\Database\Eloquent\Model;
 
 class FixtureLineup extends Model
 {
-    //
+     protected $guarded = [];
 }
