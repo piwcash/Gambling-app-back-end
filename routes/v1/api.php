@@ -3,7 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\api\v1\UserController;
-
+use App\Http\Controllers\api\v1\SportsController;
 
 //for admin api path
 require base_path('routes/v1/admin/admin.php');
@@ -33,6 +33,19 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
 
 });
 
+
+Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/sport')->group(function(){
+   
+    Route::get('/league', 'leagues');
+    Route::get('/fixtures', 'fixtures');
+    Route::get('/fixture/details/{id}', 'fixtureDetails');
+    Route::get('/fixture/lineups/{id}', 'fixtureLineups');
+    Route::get('/fixture/statistics/{id}', 'fixtureStatistics');
+    Route::get('/fixture/standings/{id}', 'fixtureStandings');
+    
+    
+    
+});
 
 Route::get('/user', function (Request $request) {
     return $request->user();

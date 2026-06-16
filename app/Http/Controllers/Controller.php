@@ -11,6 +11,7 @@ use App\Models\FixtureStatistic;
 use App\Models\FixtureLineup;
 use App\Models\Player;
 use App\Models\Standing;
+use App\Models\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
@@ -41,6 +42,8 @@ abstract class Controller
         $this->FixtureLineup = new FixtureLineup();
         $this->Player = new Player();
         $this->Standing = new Standing();
+        $this->Admin = new Admin();
+
 
     }
     
