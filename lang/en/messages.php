@@ -36,7 +36,10 @@ return [
     'standingsFetched' => 'Standings fetched successfully.',
     'fixturePlayersFetched' => 'Fixture players fetched successfully.',
     'fixtureNotFound' => 'Fixture not found.',    
-    
+    'teamAddedToFavorite' => 'Team added to favorite successfully.',
+    'teamRemovedFromFavorite' => 'Team removed from favorite successfully.',
+    'favoriteTeamNotFound' => 'Favorite team not found.',
+    'favoriteTeamsFetched' => 'Favorite teams fetched successfully.',    
     
     
 ]

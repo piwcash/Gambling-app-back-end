@@ -121,7 +121,7 @@ public function syncFixtures()
     $fixtures = $this->getAllPages(
         "fixtures/between/{$from}/{$to}",
         [
-            'include' => 'participants;scores',
+            'include' => 'participants;scores;venue',
             'filters' => "fixtureLeagues:{$leagueIds}"
         ]
     );
@@ -193,6 +193,9 @@ public function syncFixtures()
                 'home_score'   => $homeScore,
                 'away_score'   => $awayScore,
                 'result_info'  => $fixture['result_info'] ?? null,
+                'venue_name'      => $fixture['venue']['name'] ?? null,
+                'venue_city_name' => $fixture['venue']['city_name'] ?? null,
+                'venue_address'   => $fixture['venue']['address'] ?? null,
             ]
         );
     }
@@ -200,12 +203,53 @@ public function syncFixtures()
     return true;
 }
 
+private function getMainRefereeName(array $fixtureData): ?string
+{
+    $referees = $fixtureData['referees'] ?? [];
+
+    if (empty($referees)) {
+        return null;
+    }
+
+    $mainReferee = null;
+
+    foreach ($referees as $referee) {
+        if ((int) ($referee['type_id'] ?? 0) == 6) {
+            $mainReferee = $referee;
+            break;
+        }
+    }
+
+    if (!$mainReferee) {
+        $mainReferee = $referees[0] ?? null;
+    }
+
+    $refereeId = $mainReferee['referee_id'] ?? null;
+
+    if (!$refereeId) {
+        return null;
+    }
+
+    $response = $this->request("referees/{$refereeId}");
+
+    if (empty($response['data'])) {
+        return null;
+    }
+
+    $referee = $response['data'];
+
+    return $referee['display_name']
+        ?? $referee['name']
+        ?? $referee['common_name']
+        ?? null;
+}
+
 public function syncFixtureDetails(Fixture $fixture)
 {
     $response = $this->request(
         "fixtures/{$fixture->sportmonks_id}",
         [
-            'include' => 'events;lineups;statistics;scores'
+            'include' => 'events;lineups;statistics;scores;referees;metadata;weatherReport'
         ]
     );
 
@@ -215,8 +259,7 @@ public function syncFixtureDetails(Fixture $fixture)
 
     $data = $response['data'];
 
-    //Update Fixture Score
-
+    // Update Fixture Score
     $homeScore = $fixture->home_score ?? 0;
     $awayScore = $fixture->away_score ?? 0;
 
@@ -235,57 +278,141 @@ public function syncFixtureDetails(Fixture $fixture)
         }
     }
 
+    // Referee
+    $refereeName = $this->getMainRefereeName($data);
+
+    // Attendance
+    $attendance = null;
+
+    foreach ($data['metadata'] ?? [] as $meta) {
+        $typeName = strtolower(
+            $meta['type']['name']
+            ?? $meta['type']['developer_name']
+            ?? $meta['type']['code']
+            ?? ''
+        );
+
+        if (str_contains($typeName, 'attendance')) {
+            $attendance = $meta['value']
+                ?? $meta['data']['value']
+                ?? null;
+
+            break;
+        }
+    }
+
+    // Weather
+    $weatherReport = null;
+    
+    $weatherData = $data['weatherReport']
+        ?? $data['weatherreport']
+        ?? $data['weather_report']
+        ?? null;
+    
+    if (!empty($weatherData) && is_array($weatherData)) {
+    
+        $temperature = $weatherData['temperature']
+            ?? $weatherData['temperature_celsius']
+            ?? $weatherData['temp']
+            ?? null;
+    
+        // If temperature is array, try to get value from inside it
+        if (is_array($temperature)) {
+            $temperature = $temperature['day']
+                ?? $temperature['current']
+                ?? $temperature['value']
+                ?? $temperature['celsius']
+                ?? null;
+        }
+    
+        $condition = $weatherData['description']
+            ?? $weatherData['condition']
+            ?? $weatherData['type']['name']
+            ?? null;
+    
+        // If condition is array, try to get readable value
+        if (is_array($condition)) {
+            $condition = $condition['description']
+                ?? $condition['name']
+                ?? $condition['main']
+                ?? $condition['value']
+                ?? null;
+        }
+    
+        $weatherReport = collect([
+            $temperature ? $temperature . '°C' : null,
+            is_string($condition) ? $condition : null,
+        ])->filter()->implode(', ');
+    }
+
+    // Update score + match info only
     $fixture->update([
-        'home_score' => $homeScore,
-        'away_score' => $awayScore,
+        'home_score'     => $homeScore,
+        'away_score'     => $awayScore,
+        'referee_name'   => $refereeName ?? $fixture->referee_name,
+        'attendance'     => $attendance ?? $fixture->attendance,
+        'weather_report' => $weatherReport ?? $fixture->weather_report,
     ]);
 
-    //Lineups + Players
-
+    // Lineups + Players
+    
     FixtureLineup::where(
         'fixture_id',
         $fixture->id
     )->delete();
-
+    
+    $processedLineupPlayers = [];
+    
     foreach ($data['lineups'] ?? [] as $lineup) {
-
+    
         $team = Team::where(
             'sportmonks_id',
             $lineup['team_id'] ?? null
         )->first();
-
+    
         if (!$team || empty($lineup['player_id'])) {
             continue;
         }
-
+    
         $player = Player::updateOrCreate(
             [
                 'sportmonks_id' => $lineup['player_id']
             ],
             [
-                'team_id'      => $team->id,
-                'name'         => $lineup['player_name'] ?? null,
-                'display_name' => $lineup['player_name'] ?? null,
-                'position_id'  => $lineup['position_id'] ?? null,
-                'image_path'   => $lineup['image_path'] ?? null,
-                'date_of_birth'=> $lineup['date_of_birth'] ?? null 
+                'team_id'       => $team->id,
+                'name'          => $lineup['player_name'] ?? null,
+                'display_name'  => $lineup['player_name'] ?? null,
+                'position_id'   => $lineup['position_id'] ?? null,
+                'image_path'    => $lineup['image_path'] ?? null,
+                'date_of_birth' => $lineup['date_of_birth'] ?? null,
             ]
         );
-
-        FixtureLineup::create([
-            'fixture_id'    => $fixture->id,
-            'team_id'       => $team->id,
-            'player_id'     => $player->id,
-            'jersey_number' => $lineup['jersey_number'] ?? null,
-            'position_id'   => $lineup['position_id'] ?? null,
-            'lineup_type'   => $lineup['type_id'] ?? null,
-            'rating'        => $lineup['rating'] ?? null,
-            'stats'         => json_encode($lineup),
-        ]);
+    
+        $uniqueKey = $fixture->id . '-' . $player->id;
+    
+        if (isset($processedLineupPlayers[$uniqueKey])) {
+            continue;
+        }
+    
+        $processedLineupPlayers[$uniqueKey] = true;
+    
+        FixtureLineup::updateOrCreate(
+            [
+                'fixture_id' => $fixture->id,
+                'player_id'  => $player->id,
+            ],
+            [
+                'team_id'       => $team->id,
+                'jersey_number' => $lineup['jersey_number'] ?? null,
+                'position_id'   => $lineup['position_id'] ?? null,
+                'lineup_type'   => $lineup['type_id'] ?? null,
+                'rating'        => $lineup['rating'] ?? null,
+                'stats'         => json_encode($lineup),
+            ]
+        );
     }
 
-    //Events
-
+    // Events
     foreach ($data['events'] ?? [] as $event) {
 
         $team = Team::where(
@@ -309,7 +436,7 @@ public function syncFixtureDetails(Fixture $fixture)
                         'sportmonks_id' => $event['player_id']
                     ],
                     [
-                        'team_id'      => $team?->id,
+                        'team_id'      => optional($team)->id,
                         'name'         => $event['player_name'],
                         'display_name' => $event['player_name'],
                     ]
@@ -323,8 +450,8 @@ public function syncFixtureDetails(Fixture $fixture)
             ],
             [
                 'fixture_id'    => $fixture->id,
-                'team_id'       => $team?->id,
-                'player_id'     => $player?->id,
+                'team_id'       => optional($team)->id,
+                'player_id'     => optional($player)->id,
                 'minute'        => $event['minute'] ?? null,
                 'event_type_id' => $event['type_id'] ?? null,
                 'payload'       => json_encode($event),
@@ -333,8 +460,6 @@ public function syncFixtureDetails(Fixture $fixture)
     }
 
     // Statistics
-    
-
     FixtureStatistic::where(
         'fixture_id',
         $fixture->id

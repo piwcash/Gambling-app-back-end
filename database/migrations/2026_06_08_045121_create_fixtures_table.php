@@ -19,6 +19,12 @@ return new class extends Migration
             $table->foreignId('away_team_id')->constrained('teams');
             $table->unsignedBigInteger('season_id')->nullable();
             $table->unsignedBigInteger('state_id')->nullable();
+            $table->string('venue_name')->nullable();
+            $table->string('venue_city_name')->nullable();
+            $table->text('venue_address')->nullable();
+            $table->string('referee_name')->nullable()->after('venue_address');
+            $table->integer('attendance')->nullable()->after('referee_name');
+            $table->string('weather_report')->nullable()->after('attendance');
             $table->timestamp('starting_at');
             $table->integer('home_score')->default(0);
             $table->integer('away_score')->default(0);

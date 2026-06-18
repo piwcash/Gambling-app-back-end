@@ -29,9 +29,15 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
     Route::post('/contact/us', 'contactUs');
     Route::post('/logout', 'logout');
     Route::get('/self/profile', 'getSelfProfile');
+    Route::post('teams/favorite/add','addFavoriteTeam');
+    // Route::post('teams/favorite/remove','removeFavoriteTeam');
+    // Route::get('teams/favorite/list','myFavoriteTeams');
     
-
+    
+    
 });
+
+
 
 
 Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/sport')->group(function(){
@@ -42,6 +48,8 @@ Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:us
     Route::get('/fixture/lineups/{id}', 'fixtureLineups');
     Route::get('/fixture/statistics/{id}', 'fixtureStatistics');
     Route::get('/fixture/standings/{id}', 'fixtureStandings');
+    Route::get('/fixture/overview/{id}', 'fixtureOverview');
+    
     
     
     

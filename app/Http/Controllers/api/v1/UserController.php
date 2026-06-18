@@ -113,5 +113,41 @@ public function getSelfProfile()
     return parent::sendResponse($response);
 }
 
+public function addFavoriteTeam(Request $request)
+{
+    $rules = [
+        'team_id' => 'required|exists:teams,id',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+
+    try {
+        $user = parent::decryptToken();
+
+        $favorite = $this->UserFavoriteTeam::firstOrCreate([
+            'user_id' => $user->id,
+            'team_id' => $validated['team_id'],
+        ]);
+
+        $favorite->load([
+            'team:id,name,short_code,image_path',
+        ]);
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.teamAddedToFavorite"),
+            "data"    => $favorite,
+        ];
+
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
 
 }
