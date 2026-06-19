@@ -29,9 +29,9 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
     Route::post('/contact/us', 'contactUs');
     Route::post('/logout', 'logout');
     Route::get('/self/profile', 'getSelfProfile');
-    Route::post('teams/favorite/add','addFavoriteTeam');
-    // Route::post('teams/favorite/remove','removeFavoriteTeam');
-    // Route::get('teams/favorite/list','myFavoriteTeams');
+    Route::post('/teams/favorite/add','addFavoriteTeam');
+    Route::post('/teams/favorite/remove','removeFavoriteTeam');
+    Route::get('/teams/favorite/list','myFavoriteTeams');
     
     
     

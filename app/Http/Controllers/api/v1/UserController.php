@@ -149,5 +149,74 @@ public function addFavoriteTeam(Request $request)
     return parent::sendResponse($response);
 }
 
+public function removeFavoriteTeam(Request $request)
+{
+    $rules = [
+        'team_id' => 'required|exists:teams,id',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+
+    try {
+        $user = parent::decryptToken();
+
+        $favorite = $this->UserFavoriteTeam::where('user_id', $user->id)
+            ->where('team_id', $validated['team_id'])
+            ->first();
+
+        if (!$favorite) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.favoriteTeamNotFound"),
+            ];
+
+            return parent::sendResponse($response);
+        }
+
+        $favorite->delete();
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.teamRemovedFromFavorite"),
+        ];
+
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
+public function myFavoriteTeams(Request $request)
+{
+    try {
+        $user = parent::decryptToken();
+
+        $favorites = $this->UserFavoriteTeam::with([
+                'team:id,name,short_code,image_path',
+            ])
+            ->where('user_id', $user->id)
+            ->latest()
+            ->get();
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.favoriteTeamsFetched"),
+            "data"    => $favorites,
+        ];
+
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
 
 }

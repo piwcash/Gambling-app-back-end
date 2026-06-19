@@ -106,46 +106,59 @@ class SportsController extends Controller
         }
     }
 
-    public function fixtureDetails($id)
-    {
-        try {
-            $fixture = $this->Fixture::with([
-                    'league:id,name,image_path,short_code',
-                    'homeTeam:id,name,image_path,short_code',
-                    'awayTeam:id,name,image_path,short_code',
-                    'lineups.team:id,name,image_path,short_code',
-                    'lineups.player:id,name,display_name,image_path,position_id',
-                    'events.team:id,name,image_path,short_code',
-                    'events.player:id,name,display_name,image_path,position_id',
-                ])
-                ->withCount([
-                    'events',
-                    'lineups',
-                    'statistics',
-                ])
-                ->find($id);
+   public function fixtureDetails($id)
+{
+    try {
+        $user = parent::decryptToken();
 
-            if (!$fixture) {
-                return response()->json([
-                    'status'  => false,
-                    'message' => __('messages.fixtureNotFound'),
-                ], 404);
-            }
+        $fixture = $this->Fixture::with([
+                'league:id,name,image_path,short_code',
+                'homeTeam:id,name,image_path,short_code',
+                'awayTeam:id,name,image_path,short_code',
+                'lineups.team:id,name,image_path,short_code',
+                'lineups.player:id,name,display_name,image_path,position_id',
+                'events.team:id,name,image_path,short_code',
+                'events.player:id,name,display_name,image_path,position_id',
+            ])
+            ->withCount([
+                'events',
+                'lineups',
+                'statistics',
+            ])
+            ->find($id);
 
-            return response()->json([
-                'status'  => true,
-                'message' => __('messages.fixtureDetailsFetched'),
-                'data'    => $fixture,
-            ]);
-
-        } catch (\Exception $e) {
+        if (!$fixture) {
             return response()->json([
                 'status'  => false,
-                'message' => __('messages.somethingWentWrong'),
-                'error'   => $e->getMessage(),
-            ], 500);
+                'message' => __('messages.fixtureNotFound'),
+            ], 404);
         }
+
+        $isFavorite = $this->UserFavoriteTeam::where('user_id', $user->id)
+            ->whereIn('team_id', [
+                $fixture->home_team_id,
+                $fixture->away_team_id,
+            ])
+            ->exists();
+
+        $fixtureData = $fixture->toArray();
+
+        $fixtureData['is_favorite'] = $isFavorite ? 1 : 0;
+
+        return response()->json([
+            'status'  => true,
+            'message' => __('messages.fixtureDetailsFetched'),
+            'data'    => $fixtureData,
+        ]);
+
+    } catch (\Exception $e) {
+        return response()->json([
+            'status'  => false,
+            'message' => __('messages.somethingWentWrong'),
+            'error'   => $e->getMessage(),
+        ], 500);
     }
+}
 
     public function fixtureLineups($id)
     {
