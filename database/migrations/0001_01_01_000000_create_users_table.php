@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('profile_photo')->nullable();
             $table->string('country')->nullable();
             $table->string('phone_number')->nullable();
+            $table->string('tokens')->nullable();
             $table->string('otp')->nullable();
             $table->string('otp_expire_at')->nullable();
             $table->integer('is_notification')->default(1);

@@ -40,6 +40,8 @@ return [
     'teamRemovedFromFavorite' => 'Team removed from favorite successfully.',
     'favoriteTeamNotFound' => 'Favorite team not found.',
     'favoriteTeamsFetched' => 'Favorite teams fetched successfully.',    
+    'fixturePlayersFetched' => 'Fixture players fetched successfully.',
+    'playerVoteDetailFetched' => 'Player details fetched successfully.',
     
     
 ]

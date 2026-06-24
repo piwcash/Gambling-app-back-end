@@ -249,8 +249,9 @@ public function syncFixtureDetails(Fixture $fixture)
     $response = $this->request(
         "fixtures/{$fixture->sportmonks_id}",
         [
-            'include' => 'events;lineups;statistics;scores;referees;metadata;weatherReport'
-        ]
+        'include' => 'events;lineups.player;lineups.details.type;statistics;scores;referees;metadata;weatherReport',
+        'filters' => 'lineupdetailTypes:118',
+]
     );
 
     if (empty($response['data'])) {
@@ -374,17 +375,25 @@ public function syncFixtureDetails(Fixture $fixture)
             continue;
         }
     
+        $playerData = $lineup['player'] ?? [];
+        
         $player = Player::updateOrCreate(
             [
                 'sportmonks_id' => $lineup['player_id']
             ],
             [
                 'team_id'       => $team->id,
-                'name'          => $lineup['player_name'] ?? null,
-                'display_name'  => $lineup['player_name'] ?? null,
-                'position_id'   => $lineup['position_id'] ?? null,
-                'image_path'    => $lineup['image_path'] ?? null,
-                'date_of_birth' => $lineup['date_of_birth'] ?? null,
+                'name'          => $playerData['name']
+                    ?? $lineup['player_name']
+                    ?? null,
+                'display_name'  => $playerData['display_name']
+                    ?? $lineup['player_name']
+                    ?? null,
+                'position_id'   => $playerData['position_id']
+                    ?? $lineup['position_id']
+                    ?? null,
+                'image_path'    => $playerData['image_path'] ?? null,
+                'date_of_birth' => $playerData['date_of_birth'] ?? null,
             ]
         );
     
@@ -395,6 +404,18 @@ public function syncFixtureDetails(Fixture $fixture)
         }
     
         $processedLineupPlayers[$uniqueKey] = true;
+        
+        $rating = null;
+
+    foreach ($lineup['details'] ?? [] as $detail) {
+        if ((int) ($detail['type_id'] ?? 0) === 118) {
+            $rating = $detail['data']['value']
+                ?? $detail['value']
+                ?? null;
+    
+            break;
+        }
+    }
     
         FixtureLineup::updateOrCreate(
             [
@@ -406,7 +427,7 @@ public function syncFixtureDetails(Fixture $fixture)
                 'jersey_number' => $lineup['jersey_number'] ?? null,
                 'position_id'   => $lineup['position_id'] ?? null,
                 'lineup_type'   => $lineup['type_id'] ?? null,
-                'rating'        => $lineup['rating'] ?? null,
+                'rating' => $rating,
                 'stats'         => json_encode($lineup),
             ]
         );

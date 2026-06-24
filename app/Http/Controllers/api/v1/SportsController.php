@@ -4,6 +4,7 @@ namespace App\Http\Controllers\api\v1;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SportsController extends Controller
 {
@@ -43,6 +44,51 @@ class SportsController extends Controller
             ], 500);
         }
     }
+    
+    public function searchLeague(Request $request)
+    {
+        $rules = [
+            'name' => 'nullable|string',
+        ];
+    
+        $validated = $this->validateRequest($request, $rules);
+    
+        try {
+            $name = $validated['name'] ?? null;
+    
+            $leagues = $this->League::select(
+                    'id',
+                    'sportmonks_id',
+                    'name',
+                    'short_code',
+                    'image_path',
+                    'active'
+                )
+                ->where('active', 1);
+    
+            if (!empty($name)) {
+                $leagues->where('name', 'LIKE', '%' . $name . '%');
+            }
+    
+            $leagues = $leagues
+                ->orderBy('name', 'asc')
+                ->get();
+    
+            $response = [
+                "status"  => parent::statusCode("success"),
+                "message" => __("messages.leaguesFetched"),
+                "data"    => $leagues,
+            ];
+    
+        } catch (\Exception $e) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => $e->getMessage(),
+            ];
+        }
+    
+        return parent::sendResponse($response);
+    }    
 
     public function fixtures(Request $request)
     {
@@ -603,4 +649,306 @@ public function fixtureStatistics($id)
         ], 500);
     }
 }
+
+    public function fixturePlayingPlayers(Request $request)
+    {
+        $rules = [
+            'fixture_id' => 'required|exists:fixtures,id',
+            'team_id'    => 'nullable|exists:teams,id',
+        ];
+    
+        $validated = $this->validateRequest($request, $rules);
+    
+        try {
+            $fixture = $this->Fixture::with([
+                    'homeTeam:id,name,short_code,image_path',
+                    'awayTeam:id,name,short_code,image_path',
+                ])
+                ->find($validated['fixture_id']);
+    
+            if (!$fixture) {
+                $response = [
+                    "status"  => parent::statusCode("error"),
+                    "message" => __("messages.fixtureNotFound"),
+                ];
+    
+                return parent::sendResponse($response);
+            }
+    
+            $playersQuery = $this->FixtureLineup::with([
+                    'team:id,name,short_code,image_path',
+                    'player:id,name,display_name,image_path,position_id',
+                ])
+                ->where('fixture_id', $validated['fixture_id']);
+    
+            if (!empty($validated['team_id'])) {
+                $playersQuery->where('team_id', $validated['team_id']);
+            }
+    
+            $players = $playersQuery
+                ->orderBy('team_id')
+                ->orderBy('jersey_number')
+                ->get();
+    
+            $response = [
+                "status"  => parent::statusCode("success"),
+                "message" => __("messages.fixturePlayersFetched"),
+                "data"    => [
+                    "fixture_id" => $fixture->id,
+                    "home_team"  => $fixture->homeTeam,
+                    "away_team"  => $fixture->awayTeam,
+                    "players"    => $players,
+                ],
+            ];
+    
+        } catch (\Exception $e) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => $e->getMessage(),
+            ];
+        }
+    
+        return parent::sendResponse($response);
+    }
+    
+    public function makeVote(Request $request)
+{
+    $rules = [
+        'fixture_id' => 'required|exists:fixtures,id',
+        'player_id'  => 'required|exists:players,id',
+        'vote_type'  => 'required|in:best,worst',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+
+    try {
+        $user = parent::decryptToken();
+
+        $tokenColumn = 'tokens'; 
+        $voteCost = 1;
+
+
+        $lineup = $this->FixtureLineup::where('fixture_id', $validated['fixture_id'])
+            ->where('player_id', $validated['player_id'])
+            ->first();
+
+        if (!$lineup) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.playerNotInFixture"),
+            ];
+
+            return parent::sendResponse($response);
+        }
+
+
+        $alreadyVoted = $this->FixturePlayerVote::where('user_id', $user->id)
+            ->where('fixture_id', $validated['fixture_id'])
+            ->where('vote_type', $validated['vote_type'])
+            ->exists();
+
+        if ($alreadyVoted) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.alreadyVoted"),
+            ];
+
+            return parent::sendResponse($response);
+        }
+
+
+        if (($user->{$tokenColumn} ?? 0) < $voteCost) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.insufficientTokens"),
+                "data"    => [
+                    "required_tokens"  => $voteCost,
+                    "available_tokens" => $user->{$tokenColumn} ?? 0,
+                ],
+            ];
+
+            return parent::sendResponse($response);
+        }
+
+        // Deduct token
+        $user->decrement($tokenColumn, $voteCost);
+
+        // Create vote
+        $vote = $this->FixturePlayerVote::create([
+            'user_id'     => $user->id,
+            'fixture_id'  => $validated['fixture_id'],
+            'team_id'     => $lineup->team_id,
+            'player_id'   => $validated['player_id'],
+            'vote_type'   => $validated['vote_type'],
+            'is_public'   => 0,
+            'tokens_used' => $voteCost,
+        ]);
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.voteSubmitted"),
+            "data"    => $vote,
+        ];
+
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
+public function playerVoteDetail(Request $request)
+{
+    $rules = [
+        'fixture_id' => 'required|exists:fixtures,id',
+        'player_id'  => 'required|exists:players,id',
+        'vote_type'  => 'required|in:best,worst',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+
+    try {
+        $user = parent::decryptToken();
+
+        $tokenColumn = 'tokens';
+
+        $lineup = $this->FixtureLineup::with([
+                'team:id,name,short_code,image_path',
+                'player:id,name,display_name,image_path,position_id',
+            ])
+            ->where('fixture_id', $validated['fixture_id'])
+            ->where('player_id', $validated['player_id'])
+            ->first();
+
+        if (!$lineup) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.playerNotInFixture"),
+            ];
+
+            return parent::sendResponse($response);
+        }
+
+        $voteCount = $this->FixturePlayerVote::where('fixture_id', $validated['fixture_id'])
+            ->where('player_id', $validated['player_id'])
+            ->where('vote_type', $validated['vote_type'])
+            ->count();
+
+        $rank = $this->FixturePlayerVote::selectRaw('player_id, COUNT(*) as total_votes')
+            ->where('fixture_id', $validated['fixture_id'])
+            ->where('vote_type', $validated['vote_type'])
+            ->groupBy('player_id')
+            ->orderByDesc('total_votes')
+            ->pluck('player_id')
+            ->search($validated['player_id']);
+
+        $rank = $rank === false ? null : $rank + 1;
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.playerVoteDetailFetched"),
+            "data"    => [
+                "fixture_id"   => $validated['fixture_id'],
+                "vote_type"    => $validated['vote_type'],
+                "vote_label"   => $validated['vote_type'] === 'best' ? 'Best Player' : 'Worst Player',
+                "vote_count"   => $voteCount,
+                "rank"         => $rank,
+                "user_balance" => $user->{$tokenColumn} ?? 0,
+                "vote_cost"    => 1,
+                "team"         => $lineup->team,
+                "player"       => $lineup->player,
+                'position_id'  => $lineup->position_id,
+                'jersey_number'=> $lineup->jersey_number,
+            ],
+        ];
+
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
+public function fixtureLeaderboard($id)
+{
+    try {
+        $fixture = $this->Fixture::find($id);
+
+        if (!$fixture) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.fixtureNotFound"),
+            ];
+
+            return parent::sendResponse($response);
+        }
+
+        $bestPlayer = $this->FixtureLineup::where('fixture_id', $fixture->id)
+            ->whereNotNull('rating')
+            ->orderByDesc('rating')
+            ->first();
+
+        $worstPlayer = $this->FixtureLineup::where('fixture_id', $fixture->id)
+            ->whereNotNull('rating')
+            ->orderBy('rating', 'asc')
+            ->first();
+
+        if (!$bestPlayer || !$worstPlayer) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.playerPerformanceNotAvailable"),
+            ];
+
+            return parent::sendResponse($response);
+        }
+
+        $votes = $this->FixturePlayerVote::with(['user'])
+            ->where('fixture_id', $fixture->id)
+            ->get();
+
+        $leaderboard = [];
+
+        foreach ($votes as $vote) {
+
+            $isWinner = false;
+
+            if ($vote->vote_type == 'best' && $vote->player_id == $bestPlayer->player_id) {
+                $isWinner = true;
+            }
+
+            if ($vote->vote_type == 'worst' && $vote->player_id == $worstPlayer->player_id) {
+                $isWinner = true;
+            }
+
+            $leaderboard[] = [
+                'user_id' => $vote->user_id,
+                'name'    => $vote->user->name ?? $vote->user->full_name ?? 'User',
+                'image'   => $vote->user->profile_image ?? null,
+                'status'  => $isWinner ? 'Winner' : 'Loser',
+                'points'  => $isWinner ? 30 : -20,
+            ];
+        }
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.leaderboardFetched"),
+            "data"    => $leaderboard,
+        ];
+
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
 }

@@ -49,8 +49,11 @@ Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:us
     Route::get('/fixture/statistics/{id}', 'fixtureStatistics');
     Route::get('/fixture/standings/{id}', 'fixtureStandings');
     Route::get('/fixture/overview/{id}', 'fixtureOverview');
-    
-    
+    Route::get('/search/league', 'searchLeague');
+    Route::get('/fixture/playing-players','fixturePlayingPlayers');
+    Route::post('/make/vote', 'makeVote');
+    Route::get('/player/vote/detail', 'playerVoteDetail');
+    Route::get('/fixture/leaderboard/{id}', 'fixtureLeaderboard');
     
     
 });
