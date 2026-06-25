@@ -32,6 +32,8 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
     Route::post('/teams/favorite/add','addFavoriteTeam');
     Route::post('/teams/favorite/remove','removeFavoriteTeam');
     Route::get('/teams/favorite/list','myFavoriteTeams');
+    Route::get('/notifications', 'getNotifications');
+    
     
     
     

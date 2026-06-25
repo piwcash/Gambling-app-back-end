@@ -218,5 +218,40 @@ public function myFavoriteTeams(Request $request)
     return parent::sendResponse($response);
 }
 
+public function getNotifications()
+{
+    try {
+        $user = parent::decryptToken();
+
+        $this->Notification::where('receiver_id', $user->id)
+            ->where('is_read', 0)
+            ->update([
+                'is_read' => 1,
+                'read_at' => now(),
+            ]);
+
+        $notifications = $this->Notification::with([
+                'sender:id,full_name,profile_photo',
+                
+            ])
+            ->where('receiver_id', $user->id)
+            ->latest()
+            ->get();
+
+        $response = [
+            "status" => parent::statusCode("success"),
+            "message" => __("messages.notificationsFetched"),
+            "data" => $notifications,
+        ];
+    } catch (\Exception $e) {
+        $response = [
+            "status" => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
 
 }

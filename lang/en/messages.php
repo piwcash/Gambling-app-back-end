@@ -42,6 +42,9 @@ return [
     'favoriteTeamsFetched' => 'Favorite teams fetched successfully.',    
     'fixturePlayersFetched' => 'Fixture players fetched successfully.',
     'playerVoteDetailFetched' => 'Player details fetched successfully.',
+    'leaderboardFetched' => 'Leaderboard fetched successfully.',
+    'playerPerformanceNotAvailable' => 'Player performance is not available yet.',
+    'notificationsFetched' => 'Notifications fetched successfully.',
     
     
 ]

@@ -929,7 +929,7 @@ public function fixtureLeaderboard($id)
             $leaderboard[] = [
                 'user_id' => $vote->user_id,
                 'name'    => $vote->user->name ?? $vote->user->full_name ?? 'User',
-                'image'   => $vote->user->profile_image ?? null,
+                'image'   => $vote->user->profile_photo ?? null,
                 'status'  => $isWinner ? 'Winner' : 'Loser',
                 'points'  => $isWinner ? 30 : -20,
             ];
