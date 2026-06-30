@@ -28,7 +28,6 @@ return [
     'profileFetched' => 'Profile fetched successfully.',
     'leaguesFetched' => 'Leagues fetched successfully.',
     'somethingWentWrong' => 'Something went wrong. Please try again.',
-    'leaguesFetched' => 'Leagues fetched successfully.',
     'fixturesFetched' => 'Fixtures fetched successfully.',
     'fixtureDetailsFetched' => 'Fixture details fetched successfully.',
     'fixtureLineupsFetched' => 'Fixture lineups fetched successfully.',
@@ -45,6 +44,13 @@ return [
     'leaderboardFetched' => 'Leaderboard fetched successfully.',
     'playerPerformanceNotAvailable' => 'Player performance is not available yet.',
     'notificationsFetched' => 'Notifications fetched successfully.',
+    'membersFetched' => 'Members fetched successfully.',
+    'matchesFetched' => 'Matches fetched successfully.',
+    'userStatusUpdated' => 'Status updated successfully.',
+    'userDetailFetched' => 'User detail fetched successfully.',
+    'adminProfileFetched' => 'Profile fetched successfully.',
+    'notificationStatusUpdated' => 'Notification status updated successfully.',
+    'alreadyVoted' => 'Already voted for this match.',
     
     
 ]

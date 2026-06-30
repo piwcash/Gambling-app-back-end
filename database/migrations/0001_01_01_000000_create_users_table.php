@@ -27,6 +27,7 @@ return new class extends Migration
             $table->string('device_type')->nullable();
             $table->string('device_token')->nullable();
             $table->string('step')->default(0);
+            $table->string('status')->default('1');
             $table->timestamp('email_verified_at')->nullable();
             $table->integer('is_term_condition_accepted')->default(0);
             $table->string('password')->nullable();

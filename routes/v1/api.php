@@ -34,12 +34,8 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
     Route::get('/teams/favorite/list','myFavoriteTeams');
     Route::get('/notifications', 'getNotifications');
     
-    
-    
-    
+
 });
-
-
 
 
 Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/sport')->group(function(){

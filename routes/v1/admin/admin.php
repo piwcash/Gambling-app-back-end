@@ -1,6 +1,8 @@
 <?php
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\api\v1\Admin\AuthController;
+use App\Http\Controllers\api\v1\Admin\AdminController;
+
 
 
 Route::prefix('v1/admin')->group(function () {
@@ -14,8 +16,23 @@ Route::prefix('v1/admin')->group(function () {
 
     // Protected routes
     Route::controller(AuthController::class)->middleware(['auth:sanctum', 'role:admin'])->group(function () {
-            Route::post('/logout', 'logout');
-            Route::post('/update/profile', 'updateProfile');
+        Route::post('/logout', 'logout');
+        Route::post('/update/profile', 'updateProfile');
+        
         });
+        
+    Route::controller(AdminController::class)->middleware(['auth:sanctum', 'role:admin'])->group(function () {
+        Route::get('/users', 'getUsers');
+        Route::get('/leagues', 'getLeagues');
+        Route::get('/matches', 'getMatches');
+        Route::post('/update/user/status/{id}', 'toggleUserStatus');
+        Route::get('/user/detail/{id}', 'getUserDetail');
+        Route::get('/profile', 'adminProfile');
+        Route::post('/toggle/notification', 'toggleNotification');
+        
+        
+});    
 
 });
+
+
