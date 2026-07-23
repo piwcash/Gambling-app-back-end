@@ -51,7 +51,31 @@ return [
     'adminProfileFetched' => 'Profile fetched successfully.',
     'notificationStatusUpdated' => 'Notification status updated successfully.',
     'alreadyVoted' => 'Already voted for this match.',
-    
+    'profileUpdated' => 'Profile updated successfully.',
+    'teamNotInFixture' => 'The selected team does not belong to this fixture.',
+    'voteClosed' => 'Voting is closed for this fixture.',
+    'teamAlreadyVoted' => 'You have already submitted this team vote.',
+    'teamVoteSubmitted' => 'Team vote submitted successfully.',
+    'teamPerformanceNotAvailable' => 'Team performance is not available yet.',
+    'invalidLeaderboardType' => 'Leaderboard type must be player or team.',
+    'queriesFound' => 'Queries found successfully.',
+    'queriesNotFound' => 'Queries not found.',
+    'cardAdded' => 'Card added successfully.',
+    'cardsFetched' => 'Cards fetched successfully.',
+    'cardUpdated' => 'Card updated successfully.',
+    'cardDeleted' => 'Card deleted successfully.',
+    'cardNotFound' => 'Card not found.',
+    'fixtureNotCompleted' => 'Fixture is not completed yet.',
+    'bettingResultUpdated' => 'Betting results updated successfully.',
+    'bettingResultsFetched' => 'Betting results fetched successfully.',
+    'emailExists' => 'Email already exists.',
+    'transactionsFetched' => 'Transactions fetched successfully.',
+    'withdrawalSubmitted' => 'Withdrawal request submitted successfully.',
+    'stripeAccountNotReady' => 'Complete your Stripe payout setup first.',
+    'insufficientTokens' => 'Insufficient token balance.',
+    'dashboardFetched' => 'Dashboard fetched successfully.',
+    'reportsFetched' => 'Reports fetched successfully.',
+
     
 ]
 

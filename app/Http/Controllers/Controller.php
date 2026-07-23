@@ -15,6 +15,12 @@ use App\Models\Admin;
 use App\Models\UserFavoriteTeam;
 use App\Models\FixturePlayerVote;
 use App\Models\Notification;
+use App\Models\TeamVotes;
+use App\Models\FixtureOdd;
+use App\Models\Transaction;
+use App\Models\UserCard;
+use App\Models\BettingResult;
+use App\Models\ConnectedAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
@@ -49,6 +55,12 @@ abstract class Controller
         $this->UserFavoriteTeam = new UserFavoriteTeam();
         $this->FixturePlayerVote = new FixturePlayerVote();
         $this->Notification = new Notification();
+        $this->TeamVotes = new TeamVotes();
+        $this->FixtureOdd = new FixtureOdd();
+        $this->Transaction = new Transaction();
+        $this->UserCard = new UserCard();
+        $this->BettingResult = new BettingResult();
+        $this->ConnectedAccount = new ConnectedAccount();
         
 
     }

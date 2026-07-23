@@ -29,4 +29,19 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+    
+    public function connectedAccount()
+    {
+        return $this->hasOne(ConnectedAccount::class);
+    }
+    
+    public function transactions()
+    {
+        return $this->hasMany(Transaction::class);
+    }
+    
+    public function cards()
+    {
+        return $this->hasMany(UserCard::class);
+    }
 }

@@ -8,8 +8,11 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\VerifySignup;
+use App\Services\StripeService;
+use App\Models\ConnectedAccount;
 use App\Mail\ForgotPassword;
 use Validator;
+use App\Services\TwilioService;
 
 
 
@@ -27,8 +30,8 @@ trait AuthTrait
 
 
     try {
-        // $otp = $this->generateOtp();
-        $otp = 1111;
+        //$otp = $this->generateOtp();
+         $otp = 1111;
            
         $user = $this->User::create(
             [
@@ -45,6 +48,11 @@ trait AuthTrait
 
             $token = parent::encryptToken($user);
             $user = $this->User::find($user->id);
+            
+        //     app(TwilioService::class)->sendSms(
+        //     $validated['phone_number'],
+        //     "Your Sports-Betting verification code is {$otp}"
+        // );
             
             // Mail::to($request->email)->send (new VerifySignup($otp));
             
@@ -235,24 +243,84 @@ public function completeProfile(Request $request)
 {
     try{
         $user = parent::decryptToken();
-        $userId = $user->id;
         
-        $payload = $request->all();
+        $payload = $request->except(['tokens', 'stripe_customer_id', 'stripe_account_id']);
+        
+        if (!empty($payload['email']) && $this->User::where('email', $payload['email'])->where('id', '!=', $user->id)->exists()) {
+            $response = [
+                "status" => parent::statusCode("error"),
+                "message" => __("messages.emailExists")
+            ];
+            return parent::sendResponse($response);
+        }
         
         if($request->hasFile('profile_photo')){
             $uploadResponse = $this->uploadSingleFile('profile_photo', 'profile_pictures', $request);
             $payload['profile_photo'] = $uploadResponse['success'] == 1 ? $uploadResponse['fileName'] : $user->profile_photo;
         } else {
             $payload['profile_photo'] = $user->profile_photo;
-        }+
+        }
         
-        $payload['step'] = 3;
+        // $payload['step'] = 3;
+
+        $stripe = app(StripeService::class);
+        $user->fill($payload);
+        $fullName = trim($payload['full_name'] ?? $user->full_name ?? '');
+        $nameParts = preg_split('/\s+/', $fullName, 2);
+        $countryCode = $request->countryCode ?? $request->country_code ?? '';
+        $phoneNumber = $request->phoneNumber ?? $request->phone_number ?? $user->phone_number;
+
+        if (!$user->stripe_customer_id) {
+            $customerResponse = $stripe->createCustomer([
+                'countryCode' => $countryCode,
+                'phoneNumber' => $phoneNumber,
+                'fullName' => $fullName,
+                'email' => $payload['email'] ?? $user->email,
+            ]);
+
+            if (($customerResponse['status'] ?? 0) != 1) {
+                throw new \Exception($customerResponse['message'] ?? 'Unable to create Stripe customer.');
+            }
+
+            $user->stripe_customer_id = $customerResponse['customerID'];
+        }
+
+        $connectedAccount = ConnectedAccount::where('user_id', $user->id)->first();
+
+        if (!$connectedAccount) {
+        $fullName = trim($payload['full_name'] ?? $user->full_name ?? '');
+        $nameParts = preg_split('/\s+/', $fullName, 2);
         
-        $data = $this->User::where('id', $userId)->update($payload);
+        $accountResponse = $stripe->createAccount([
+            'email' => $payload['email'] ?? $user->email,
+            'country' => $payload['country'] ?? $user->country ?? config('services.stripe.country', 'US'),
+            'firstName' => $nameParts[0] ?? '',
+            'lastName' => $nameParts[1] ?? $nameParts[0] ?? '',
+            'countryCode' => '',
+            'phoneNumber' => $user->phone_number,
+        ]);
+            if (($accountResponse['status'] ?? 0) != 1) {
+                throw new \Exception($accountResponse['message'] ?? 'Unable to create Stripe connected account.');
+            }
+
+            $connectedAccount = ConnectedAccount::create([
+                'user_id' => $user->id,
+                'stripe_account_id' => $accountResponse['accountID'],
+            ]);
+        }
+
+        $user->save();
+
+        $onboardingUrl = $stripe->createOnboardingLink($connectedAccount->stripe_account_id);
         
         $response = [
             "status" =>parent::statusCode("success"),
-            "message"=>__("messages.profilecreated")
+            "message"=>__("messages.profilecreated"),
+            "data" => [
+                "stripe_customer_id" => $user->stripe_customer_id,
+                "stripe_account_id" => $connectedAccount->stripe_account_id,
+                "stripe_onboarding_url" => $onboardingUrl,
+            ],
             ];
         
     }catch(\Exception $e){

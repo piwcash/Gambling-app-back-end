@@ -9,6 +9,8 @@ use App\Http\Controllers\api\v1\SportsController;
 require base_path('routes/v1/admin/admin.php');
     
 
+Route::post('/stripe/payment/webhook',[UserController::class, 'paymentWebhook']);
+
 Route::controller(UserController::class)->prefix('v1/user')->group(function(){
    
     Route::post('/signup', 'signUp');
@@ -33,6 +35,12 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
     Route::post('/teams/favorite/remove','removeFavoriteTeam');
     Route::get('/teams/favorite/list','myFavoriteTeams');
     Route::get('/notifications', 'getNotifications');
+    Route::post('/cards', 'addCard');
+    Route::get('/cards', 'getCards');
+    Route::post('/cards/{id}', 'editCard');
+    Route::delete('/cards/{id}', 'deleteCard');
+    Route::get('/transactions', 'getTransactions');
+    Route::post('/withdraw/tokens', 'withdrawTokens');
     
 
 });
@@ -52,6 +60,11 @@ Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:us
     Route::post('/make/vote', 'makeVote');
     Route::get('/player/vote/detail', 'playerVoteDetail');
     Route::get('/fixture/leaderboard/{id}', 'fixtureLeaderboard');
+    Route::get('/make/team/vote', 'makeTeamVote');
+    Route::get('/fixture/odds', 'fixtureOdds');
+    Route::post('/tokens/purchase', 'purchaseTokens');
+    Route::post('/tokens/purchase/confirm', 'confirmTokenPurchase');
+    
     
     
 });

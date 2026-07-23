@@ -14,9 +14,10 @@ return new class extends Migration
         Schema::create('user_favorite_teams', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('fixture_id')->constrained()->cascadeOnDelete();
             $table->foreignId('team_id')->constrained()->cascadeOnDelete();
             $table->timestamps();
-            $table->unique(['user_id', 'team_id']);
+            $table->unique(['user_id', 'fixture_id', 'team_id']);
         });
     }
 

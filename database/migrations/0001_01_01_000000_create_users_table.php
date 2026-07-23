@@ -21,6 +21,7 @@ return new class extends Migration
             $table->string('country')->nullable();
             $table->string('phone_number')->nullable();
             $table->string('tokens')->nullable();
+            $table->string('stripe_customer_id')->nullable()->unique()->after('tokens');
             $table->string('otp')->nullable();
             $table->string('otp_expire_at')->nullable();
             $table->integer('is_notification')->default(1);

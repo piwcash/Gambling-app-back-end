@@ -37,4 +37,19 @@ class Fixture extends Model
     {
         return $this->hasMany(FixtureStatistic::class);
     }
+    
+    public function odds()
+    {
+        return $this->hasMany(FixtureOdd::class);
+    }
+    
+    public function prediction()
+    {
+        return $this->hasOne(\App\Models\FixturePrediction::class);
+    }
+    
+    public function bettingResults()
+    {
+        return $this->hasMany(BettingResult::class);
+    }
 }

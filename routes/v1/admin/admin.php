@@ -22,6 +22,8 @@ Route::prefix('v1/admin')->group(function () {
         });
         
     Route::controller(AdminController::class)->middleware(['auth:sanctum', 'role:admin'])->group(function () {
+        Route::get('/dashboard', 'dashboard');
+        Route::get('/reports', 'getReports');
         Route::get('/users', 'getUsers');
         Route::get('/leagues', 'getLeagues');
         Route::get('/matches', 'getMatches');
@@ -29,7 +31,7 @@ Route::prefix('v1/admin')->group(function () {
         Route::get('/user/detail/{id}', 'getUserDetail');
         Route::get('/profile', 'adminProfile');
         Route::post('/toggle/notification', 'toggleNotification');
-        
+        Route::get('/contact/us', 'getContactUs');
         
 });    
 

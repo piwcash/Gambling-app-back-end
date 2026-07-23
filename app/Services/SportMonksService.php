@@ -10,6 +10,8 @@ use App\Models\FixtureStatistic;
 use App\Models\FixtureLineup;
 use App\Models\Player;
 use App\Models\Standing;
+use App\Models\FixtureOdd;
+use App\Models\FixturePrediction;
 use Illuminate\Support\Facades\Http;
 
 class SportMonksService
@@ -652,5 +654,167 @@ public function syncStandings()
     return true;
 }
 
+private function saveOdd(Fixture $fixture, array $odd, bool $isLive = false): void
+{
+    $value = $odd['value'] ?? null;
+
+    $probability = $odd['probability'] ?? null;
+
+    if ($probability !== null) {
+        $probability = (float) str_replace('%', '', $probability);
+    } elseif (is_numeric($value) && (float) $value > 0) {
+        $probability = round((1 / (float) $value) * 100, 2);
+    }
+
+    FixtureOdd::updateOrCreate(
+        [
+            'fixture_id'        => $fixture->id,
+            'sportmonks_odd_id' => $odd['id'] ?? null,
+            'is_live'           => $isLive,
+        ],
+        [
+            'market_id' => $odd['market_id'] ?? null,
+            'market_name' => $odd['market']['name']
+                ?? $odd['market_name']
+                ?? null,
+            'bookmaker_id' => $odd['bookmaker_id'] ?? null,
+            'bookmaker_name' => $odd['bookmaker']['name']
+                ?? $odd['bookmaker_name']
+                ?? null,
+            'name' => $odd['name'] ?? null,
+            'label' => $odd['label'] ?? $odd['name'] ?? null,
+            'value' => $value,
+            'probability' => $probability,
+            'stopped' => (bool) ($odd['stopped'] ?? false),
+            'payload' => $odd,
+        ]
+    );
+}
+
+public function syncFixtureOdds(Fixture $fixture): bool
+{
+    $isLive = $fixture->starting_at <= now();
+
+    $endpoint = $isLive
+        ? "odds/inplay/fixtures/{$fixture->sportmonks_id}"
+        : "odds/pre-match/fixtures/{$fixture->sportmonks_id}";
+
+    $odds = $this->getAllPages($endpoint, [
+        'include' => 'market;bookmaker',
+    ]);
+
+    if (empty($odds)) {
+        return false;
+    }
+
+    foreach ($odds as $odd) {
+        $this->saveOdd($fixture, $odd, $isLive);
+    }
+
+    return true;
+}
+
+// public function syncOdds(): bool
+// {
+//     $fixtures = Fixture::whereBetween('starting_at', [
+//             now()->subHours(3)->format('Y-m-d H:i:s'),
+//             now()->addDays(7)->format('Y-m-d H:i:s'),
+//         ])
+//         ->orderBy('starting_at')
+//         ->get();
+
+//     foreach ($fixtures as $fixture) {
+//         try {
+//             $this->syncFixtureOdds($fixture);
+//         } catch (\Throwable $e) {
+//             \Log::error('SportMonks odds sync failed', [
+//                 'fixture_id' => $fixture->id,
+//                 'sportmonks_id' => $fixture->sportmonks_id,
+//                 'error' => $e->getMessage(),
+//             ]);
+//         }
+//     }
+
+//     return true;
+// }
+public function syncFixturePrediction(Fixture $fixture): bool
+{
+    $response = $this->request(
+        "predictions/probabilities/fixtures/{$fixture->sportmonks_id}"
+    );
+
+    if (empty($response['data'])) {
+        return false;
+    }
+
+    $data = $response['data'];
+
+    $home = null;
+    $draw = null;
+    $away = null;
+
+    foreach ($data as $item) {
+
+        // type_id 237 = home / draw / away prediction
+        if ((int) ($item['type_id'] ?? 0) !== 237) {
+            continue;
+        }
+
+        $predictions = $item['predictions'] ?? [];
+
+        $home = isset($predictions['home'])
+            ? round((float) $predictions['home'], 2)
+            : null;
+
+        $draw = isset($predictions['draw'])
+            ? round((float) $predictions['draw'], 2)
+            : null;
+
+        $away = isset($predictions['away'])
+            ? round((float) $predictions['away'], 2)
+            : null;
+
+        break;
+    }
+
+    FixturePrediction::updateOrCreate(
+        [
+            'fixture_id' => $fixture->id,
+        ],
+        [
+            'home_probability' => $home,
+            'draw_probability' => $draw,
+            'away_probability' => $away,
+            'payload' => $data,
+        ]
+    );
+
+    return true;
+}
+
+public function syncPredictions(): bool
+{
+    $fixtures = Fixture::whereBetween('starting_at', [
+            now()->subHours(2)->format('Y-m-d H:i:s'),
+            now()->addDays(7)->format('Y-m-d H:i:s'),
+        ])
+        ->orderBy('starting_at')
+        ->limit(50)
+        ->get();
+
+    foreach ($fixtures as $fixture) {
+        try {
+            $this->syncFixturePrediction($fixture);
+        } catch (\Throwable $e) {
+            \Log::error('SportMonks prediction sync failed', [
+                'fixture_id' => $fixture->id,
+                'sportmonks_id' => $fixture->sportmonks_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    return true;
+}
 
 }

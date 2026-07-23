@@ -13,6 +13,7 @@ return [
     | a conventional file to locate the various service credentials.
     |
     */
+    
 
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
@@ -31,6 +32,26 @@ return [
     'sportmonks' => [
     'token' => env('SPORTMONKS_TOKEN'),
     'base_url' => env('SPORTMONKS_BASE_URL'),
+    ],
+    
+    'twilio' => [
+    'sid'   => env('TWILIO_SID'),
+    'token' => env('TWILIO_AUTH_TOKEN'),
+    ],
+    
+    'stripe' => [
+        'publishable_key' => env('STRIPE_PUBLISHABLE'),
+        'secret_key' => env('STRIPE_SECRET'),
+            'phone' => env('TWILIO_PHONE_NUMBER'),
+        'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'connect_webhook_secret' => env('connect_webhook_secret'),
+        'currency' => env('STRIPE_CURRENCY', 'usd'),
+        'tokens_per_usd' => (int) env('TOKENS_PER_USD', 10),
+        'country' => env('STRIPE_COUNTRY', 'US'),
+        'api_version' => env('STRIPE_API_VERSION', '2026-06-24.dahlia'),
+        'return_url' => env('STRIPE_RETURN_URL', env('APP_URL')),
+        'refresh_url' => env('STRIPE_REFRESH_URL', env('APP_URL')),
+        
     ],
 
     'slack' => [

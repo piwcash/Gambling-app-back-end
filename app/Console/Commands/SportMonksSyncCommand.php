@@ -8,7 +8,7 @@ use App\Services\SportMonksService;
 
 class SportMonksSyncCommand extends Command
 {
-    protected $signature = 'sportmonks:sync {type=full : full|fixtures|live|standings}';
+    protected $signature = 'sportmonks:sync {type=full : full|fixtures|live|standings|predictions}';
 
     protected $description = 'Sync SportMonks data';
 
@@ -34,6 +34,14 @@ class SportMonksSyncCommand extends Command
 
             case 'standings':
                 $this->runStandingsSync($service);
+                break;
+                
+            // case 'odds':
+            //     $this->runOddsSync($service);
+            //     break;    
+            
+            case 'predictions':
+                $this->runPredictionsSync($service);
                 break;
 
             default:
@@ -123,4 +131,20 @@ class SportMonksSyncCommand extends Command
     
         $this->info('Fixture Details Synced');
     }
+    
+    // private function runOddsSync(SportMonksService $service): void
+    // {
+    //     $service->syncOdds();
+    
+    //     $this->info('Odds Synced');
+    // }
+    
+    
+    private function runPredictionsSync(SportMonksService $service): void
+    {
+        $service->syncPredictions();
+    
+        $this->info('Predictions Synced');
+    }
+    
 }

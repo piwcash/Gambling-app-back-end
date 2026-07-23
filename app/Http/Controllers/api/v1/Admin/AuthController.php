@@ -27,7 +27,7 @@ class AuthController extends Controller
             ]);
         }
 
-        $admin->tokens()->delete();
+        //$admin->tokens()->delete();
 
         $admin->update([
             'device_type'  => $request->device_type,
@@ -191,20 +191,21 @@ public function resetPassword(Request $request)
 public function updateProfile(Request $request)
 {
     $rules = [
-        'name'             => 'required|string|max:255',
-        'current_password'      => 'nullable',
-        'new_password'          => 'nullable',
+        'name'             => 'required',
+        'current_password' => 'nullable',
+        'new_password'     => 'nullable',
+        'profile_photo'    => 'nullable',
     ];
- 
+
     $validated = $this->validateRequest($request, $rules);
- 
+
     try {
         $admin = auth()->user();
- 
+
         $admin->update([
-            'name'  => $request->name,
+            'name' => $request->name,
         ]);
- 
+
         if ($request->filled('current_password')) {
             if (!Hash::check($request->current_password, $admin->password)) {
                 return parent::sendResponse([
@@ -216,7 +217,26 @@ public function updateProfile(Request $request)
                 'password' => Hash::make($request->new_password),
             ]);
         }
- 
+
+        if ($request->hasFile('profile_photo')) {
+            $upload = $this->uploadSingleFile('profile_photo', 'admin_profile', $request);
+
+            if ($upload['success'] == 1) {
+                if (!empty($admin->profile_photo)) {
+                    parent::unlinkFile('admin_profile', $admin->profile_photo);
+                }
+
+                $admin->update([
+                    'profile_photo' => $upload['fileName'],
+                ]);
+            } else {
+                return parent::sendResponse([
+                    "status"  => parent::statusCode("error"),
+                    "message" => $upload['message'],
+                ]);
+            }
+        }
+
         return parent::sendResponse([
             "status"  => parent::statusCode("success"),
             "message" => __("messages.profileUpdated"),
@@ -228,7 +248,6 @@ public function updateProfile(Request $request)
             "message" => $e->getMessage(),
         ]);
     }
-
 }
 
 

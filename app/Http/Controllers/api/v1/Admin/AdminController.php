@@ -4,9 +4,137 @@ namespace App\Http\Controllers\api\v1\Admin;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
 {
+    private function getMatchStatus($match)
+    {
+        if ($match->state_id == 5) {
+            return 'completed';
+        }
+
+        if (!$match->starting_at) {
+            return 'scheduled';
+        }
+
+        $startingAt = \Carbon\Carbon::parse($match->starting_at);
+
+        if ($startingAt->isFuture()) {
+            return 'scheduled';
+        }
+
+        if ($startingAt->copy()->addHours(3)->greaterThanOrEqualTo(now())) {
+            return 'live';
+        }
+
+        return 'completed';
+    }
+    
+    private function formatDecimal($value)
+    {
+        return number_format((float) $value, 2, '.', '');
+    }
+
+    public function dashboard()
+    {
+        try {
+            $completedPurchases = $this->Transaction::where('type', 'token_purchase')
+                ->where('status', 'completed');
+
+            $revenueInCents = (clone $completedPurchases)
+                ->sum('amount_in_cents');
+            $liveFrom = now()->subHours(3);
+            $liveTo = now();
+
+            $matches = $this->Fixture::with([
+                    'league:id,name,short_code,image_path',
+                    'homeTeam:id,name,short_code,image_path',
+                    'awayTeam:id,name,short_code,image_path',
+                ])
+                ->latest('starting_at')
+                ->take(5)
+                ->get()
+                ->map(function ($match) {
+                    $status = $this->getMatchStatus($match);
+
+                    return [
+                        'id' => $match->id,
+                        'status' => $status,
+                        'league' => $match->league,
+                        'home_team' => $match->homeTeam,
+                        'away_team' => $match->awayTeam,
+                        'match_name' => optional($match->homeTeam)->name . ' vs ' . optional($match->awayTeam)->name,
+                        'score' => $status == 'scheduled'
+                            ? '-'
+                            : $match->home_score . ' - ' . $match->away_score,
+                        'starting_at' => $match->starting_at,
+                    ];
+                });
+
+            $recentUsers = $this->User::select(
+                    'id',
+                    'full_name',
+                    'email',
+                    'tokens',
+                    'created_at'
+                )
+                ->latest()
+                ->take(5)
+                ->get();
+
+            $latestTransactions = $this->Transaction::with('user:id,full_name,email')
+                ->latest()
+                ->take(5)
+                ->get()
+                ->map(function ($transaction) {
+                    return [
+                        'id' => $transaction->id,
+                        'reference' => $transaction->reference,
+                        'user' => $transaction->user,
+                        'type' => $transaction->type,
+                        'status' => $transaction->status,
+                        'amount' => $transaction->amount_in_cents / 100,
+                        'currency' => strtoupper($transaction->currency),
+                        'tokens' => (int) $transaction->token_amount,
+                        'created_at' => $transaction->created_at,
+                    ];
+                });
+
+            $response = [
+                'status' => parent::statusCode('success'),
+                'message' => __('messages.dashboardFetched'),
+                'data' => [
+                    'stats' => [
+                        'total_users' => $this->User::count(),
+                        'live_matches' => $this->Fixture::whereBetween('starting_at', [
+                                $liveFrom,
+                                $liveTo,
+                            ])
+                            ->where(function ($query) {
+                                $query->where('state_id', '!=', 5)
+                                    ->orWhereNull('state_id');
+                            })
+                            ->count(),
+                        'vote_balance' => (int) (clone $completedPurchases)
+                            ->sum('token_amount'),
+                        'revenue' => round($revenueInCents / 100, 2),
+                    ],
+                    'matches' => $matches,
+                    'recent_users' => $recentUsers,
+                    'latest_transactions' => $latestTransactions,
+                ],
+            ];
+        } catch (\Exception $e) {
+            $response = [
+                'status' => parent::statusCode('error'),
+                'message' => $e->getMessage(),
+            ];
+        }
+
+        return parent::sendResponse($response);
+    }
+
     public function getUsers(Request $request)
 {
     try {
@@ -154,16 +282,7 @@ class AdminController extends Controller
             ->orderBy('starting_at', 'asc')
             ->get()
             ->map(function ($match) {
-
-                $status = 'scheduled';
-
-                if ($match->state_id == 5) {
-                    $status = 'completed';
-                }
-
-                if ($match->state_id != 5 && $match->starting_at <= now()) {
-                    $status = 'live';
-                }
+                $status = $this->getMatchStatus($match);
 
                 return [
                     'id'              => $match->id,
@@ -179,7 +298,7 @@ class AdminController extends Controller
                     'home_score'      => $match->home_score,
                     'away_score'      => $match->away_score,
 
-                    'score'           => $match->state_id == 1
+                    'score'           => $status == 'scheduled'
                         ? '-'
                         : $match->home_score . ' - ' . $match->away_score,
 
@@ -291,45 +410,206 @@ class AdminController extends Controller
     return parent::sendResponse($response);
 }
 
-public function toggleNotification(Request $request)
-{
-    try {
-        $admin = parent::decryptToken();
-
-        $user = $this->Admin::find($admin->id);
-
-        if (!$user) {
+    public function toggleNotification(Request $request)
+    {
+        try {
+            $admin = parent::decryptToken();
+    
+            $user = $this->Admin::find($admin->id);
+    
+            if (!$user) {
+                $response = [
+                    "status"  => parent::statusCode("error"),
+                    "message" => __("messages.userNotFound"),
+                ];
+    
+                return parent::sendResponse($response);
+            }
+    
+            $newStatus = $user->is_notification == 1 ? 0 : 1;
+    
+            $user->update([
+                'is_notification' => $newStatus,
+            ]);
+    
+            $response = [
+                "status"  => parent::statusCode("success"),
+                "message" => __("messages.notificationStatusUpdated"),
+                "data"    => [
+                    "id"              => $user->id,
+                    "is_notification" => $user->is_notification,
+                ],
+            ];
+    
+        } catch (\Exception $e) {
             $response = [
                 "status"  => parent::statusCode("error"),
-                "message" => __("messages.userNotFound"),
+                "message" => $e->getMessage(),
             ];
-
-            return parent::sendResponse($response);
         }
-
-        $newStatus = $user->is_notification == 1 ? 0 : 1;
-
-        $user->update([
-            'is_notification' => $newStatus,
-        ]);
-
-        $response = [
-            "status"  => parent::statusCode("success"),
-            "message" => __("messages.notificationStatusUpdated"),
-            "data"    => [
-                "id"              => $user->id,
-                "is_notification" => $user->is_notification,
-            ],
-        ];
-
-    } catch (\Exception $e) {
-        $response = [
-            "status"  => parent::statusCode("error"),
-            "message" => $e->getMessage(),
-        ];
+    
+        return parent::sendResponse($response);
     }
 
-    return parent::sendResponse($response);
-}
+    public function getContactUs(Request $request)
+    {
+        try {
+            $queries = $this->ContactUs::get();
+    
+            if ($queries->isEmpty()) {
+                $response = [
+                    "status"  => parent::statusCode("success"),
+                    "message" => __("messages.queriesNotFound"),
+                ];
+                return parent::sendResponse($response);
+            }
+    
+            $response = [
+                "status"  => parent::statusCode("success"),
+                "message" => __("messages.queriesFound"),
+                "data"    => $queries,
+            ];
+            return parent::sendResponse($response);
+    
+        } catch (\Exception $e) {
+            $response = [
+                "status"  => parent::statusCode("error"),
+                "message" => $e->getMessage(),
+            ];
+            return parent::sendResponse($response);
+        }
+    }
+
+    public function getReports()
+    {
+        try {
+            $year = now()->year;
+
+            $completedPurchases = $this->Transaction::where('type', 'token_purchase')
+                ->where('status', 'completed');
+
+            $completedWithdrawals = $this->Transaction::where('type', 'withdraw')
+                ->where('status', 'completed');
+
+            $totalRevenueInCents = (clone $completedPurchases)
+                ->sum('amount_in_cents');
+
+            $totalPayoutInCents = (clone $completedWithdrawals)
+                ->sum('amount_in_cents');
+
+            $totalPlayerBets = $this->FixturePlayerVote::count();
+            $totalTeamBets = $this->TeamVotes::count();
+            $totalBets = $totalPlayerBets + $totalTeamBets;
+
+            $monthlyReports = collect(range(1, 12))->map(function ($month) use ($year) {
+                $date = \Carbon\Carbon::create($year, $month, 1);
+
+                return [
+                    'month' => $date->format('M'),
+                    'revenue' => round($this->Transaction::where('type', 'token_purchase')
+                        ->where('status', 'completed')
+                        ->whereYear('created_at', $year)
+                        ->whereMonth('created_at', $month)
+                        ->sum('amount_in_cents') / 100, 2),
+                    'users' => $this->User::whereYear('created_at', $year)
+                        ->whereMonth('created_at', $month)
+                        ->count(),
+                ];
+            });
+
+            $playerBetsByLeague = DB::table('fixture_player_votes')
+                ->join('fixtures', 'fixture_player_votes.fixture_id', '=', 'fixtures.id')
+                ->join('leagues', 'fixtures.league_id', '=', 'leagues.id')
+                ->select('leagues.id', 'leagues.name', DB::raw('COUNT(*) as total_bets'))
+                ->groupBy('leagues.id', 'leagues.name')
+                ->get();
+
+            $teamBetsByLeague = DB::table('team_votes')
+                ->join('fixtures', 'team_votes.fixture_id', '=', 'fixtures.id')
+                ->join('leagues', 'fixtures.league_id', '=', 'leagues.id')
+                ->select('leagues.id', 'leagues.name', DB::raw('COUNT(*) as total_bets'))
+                ->groupBy('leagues.id', 'leagues.name')
+                ->get();
+
+            $betsByLeague = $playerBetsByLeague
+                ->concat($teamBetsByLeague)
+                ->groupBy('id')
+                ->map(function ($items) use ($totalBets) {
+                    $bets = $items->sum('total_bets');
+
+                    return [
+                        'league_id' => $items->first()->id,
+                        'league_name' => $items->first()->name,
+                        'total_bets' => $bets,
+                        'percentage' => $this->formatDecimal($totalBets > 0
+                            ? ($bets / $totalBets) * 100
+                            : 0),
+                    ];
+                })
+                ->sortByDesc('total_bets')
+                ->values()
+                ->take(5);
+
+            $topBettors = $this->BettingResult::with('user:id,full_name,email')
+                ->select(
+                    'user_id',
+                    DB::raw('COUNT(*) as total_bets'),
+                    DB::raw("SUM(CASE WHEN result = 'winner' THEN 1 ELSE 0 END) as wins"),
+                    DB::raw('SUM(tokens_won) as tokens_won')
+                )
+                ->groupBy('user_id')
+                ->orderByDesc('tokens_won')
+                ->take(5)
+                ->get()
+                ->map(function ($bettor) {
+                    return [
+                        'user' => $bettor->user,
+                        'total_bets' => (int) $bettor->total_bets,
+                        'wins' => (int) $bettor->wins,
+                        'win_rate' => $this->formatDecimal($bettor->total_bets > 0
+                            ? ($bettor->wins / $bettor->total_bets) * 100
+                            : 0),
+                        'tokens_won' => (int) $bettor->tokens_won,
+                        'amount_won' => $this->formatDecimal(((int) $bettor->tokens_won * 10) / 100),
+                    ];
+                });
+
+            $response = [
+                'status' => parent::statusCode('success'),
+                'message' => __('messages.reportsFetched'),
+                'data' => [
+                    'stats' => [
+                        'total_revenue' => round($totalRevenueInCents / 100, 2),
+                        'total_bets_placed' => $totalBets,
+                        'active_users' => $this->User::whereIn('status', ['1', 'active'])->count(),
+                        'payout_ratio' => $this->formatDecimal($totalRevenueInCents > 0
+                            ? ($totalPayoutInCents / $totalRevenueInCents) * 100
+                            : 0),
+                    ],
+                    'revenue_trend' => $monthlyReports->map(function ($report) {
+                        return [
+                            'month' => $report['month'],
+                            'revenue' => $report['revenue'],
+                        ];
+                    })->values(),
+                    'user_registrations' => $monthlyReports->map(function ($report) {
+                        return [
+                            'month' => $report['month'],
+                            'users' => $report['users'],
+                        ];
+                    })->values(),
+                    'bets_by_league' => $betsByLeague,
+                    'top_bettors' => $topBettors,
+                ],
+            ];
+        } catch (\Exception $e) {
+            $response = [
+                'status' => parent::statusCode('error'),
+                'message' => $e->getMessage(),
+            ];
+        }
+
+        return parent::sendResponse($response);
+    }
     
 }
