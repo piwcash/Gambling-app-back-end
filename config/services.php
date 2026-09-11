@@ -42,7 +42,7 @@ return [
     'stripe' => [
         'publishable_key' => env('STRIPE_PUBLISHABLE'),
         'secret_key' => env('STRIPE_SECRET'),
-            'phone' => env('TWILIO_PHONE_NUMBER'),
+        'phone' => env('TWILIO_PHONE_NUMBER'),
         'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
         'connect_webhook_secret' => env('connect_webhook_secret'),
         'currency' => env('STRIPE_CURRENCY', 'usd'),

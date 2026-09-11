@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\DB;
 
 class SportsController extends Controller
 {
+    private const TEAM_MATCH_BET_COST = 25;
+    private const JACKPOT_BUY_IN = 1000;
+    private const JACKPOT_PAYOUT = 50000;
+    
     private function formatPercentage($value)
     {
         return number_format((float) $value, 2, '.', '');
@@ -952,78 +956,66 @@ public function makeTeamVote(Request $request)
 {
     $rules = [
         'fixture_id' => 'required|exists:fixtures,id',
-        'team_id'    => 'required|exists:teams,id',
-        'vote_type'  => 'required|in:best,worst',
+        'vote_type'  => 'required|in:best,worst,tie',
+        'team_id'    => 'required_if:vote_type,best,worst|nullable|exists:teams,id',
     ];
 
     $validated = $this->validateRequest($request, $rules);
+    $voteType = $validated['vote_type'];
+    $teamId = $voteType == 'tie' ? null : (int) $validated['team_id'];
 
     try {
         $user = parent::decryptToken();
         $fixture = $this->Fixture::find($validated['fixture_id']);
-        $voteCost = self::VOTE_COST;
+        $betCost = self::TEAM_MATCH_BET_COST;
 
-        if (!in_array($validated['team_id'], [
-            $fixture->home_team_id,
-            $fixture->away_team_id,
-        ])) {
-            $response = [
+        if (
+            $teamId !== null &&
+            !in_array($teamId, [$fixture->home_team_id, $fixture->away_team_id])
+        ) {
+            return parent::sendResponse([
                 "status"  => parent::statusCode("error"),
                 "message" => __("messages.teamNotInFixture"),
-            ];
-
-            return parent::sendResponse($response);
+            ]);
         }
 
         if (now()->greaterThanOrEqualTo($fixture->starting_at)) {
-            $response = [
+            return parent::sendResponse([
                 "status"  => parent::statusCode("error"),
                 "message" => __("messages.voteClosed"),
-            ];
-
-            return parent::sendResponse($response);
+            ]);
         }
 
-        $vote = DB::transaction(function () use ($user, $validated, $voteCost) {
-            $lockedUser = $this->User
-                ->where('id', $user->id)
-                ->lockForUpdate()
-                ->first();
+        $vote = DB::transaction(function () use ($user, $validated, $voteType, $teamId, $betCost) {
+            $lockedUser = $this->User->where('id', $user->id)->lockForUpdate()->first();
 
+            // One match-outcome bet per user per fixture.
             $alreadyVoted = $this->TeamVotes
                 ->where('user_id', $lockedUser->id)
                 ->where('fixture_id', $validated['fixture_id'])
-                ->where('vote_type', $validated['vote_type'])
                 ->exists();
 
             if ($alreadyVoted) {
-                throw new \Exception(
-                    __('messages.teamAlreadyVoted')
-                );
+                throw new \Exception(__('messages.teamAlreadyVoted'));
             }
 
-            $balanceBefore = (int) (
-                $lockedUser->tokens ?? 0
-            );
+            $balanceBefore = (int) ($lockedUser->tokens ?? 0);
 
-            if ($balanceBefore < $voteCost) {
-                throw new \Exception(
-                    __('messages.insufficientTokens')
-                );
+            if ($balanceBefore < $betCost) {
+                throw new \Exception(__('messages.insufficientTokens'));
             }
 
-            $balanceAfter = $balanceBefore - $voteCost;
-
+            $balanceAfter = $balanceBefore - $betCost;
             $lockedUser->tokens = (string) $balanceAfter;
             $lockedUser->save();
 
             $vote = $this->TeamVotes->create([
                 'user_id'     => $lockedUser->id,
                 'fixture_id'  => $validated['fixture_id'],
-                'team_id'     => $validated['team_id'],
-                'vote_type'   => $validated['vote_type'],
+                'team_id'     => $teamId,
+                'vote_type'   => $voteType,
                 'is_public'   => 0,
-                'tokens_used' => $voteCost,
+                'tokens_used' => $betCost,
             ]);
 
             $this->Transaction->create([
@@ -1031,18 +1023,13 @@ public function makeTeamVote(Request $request)
                 'user_id' => $lockedUser->id,
                 'type' => 'bet',
                 'status' => 'completed',
-                'amount_in_cents' =>
-                    $voteCost * self::TOKEN_VALUE_IN_CENTS,
-                'currency' => config(
-                    'services.stripe.currency',
-                    'usd'
-                ),
-                'token_amount' => $voteCost,
+                'amount_in_cents' => $betCost * self::TOKEN_VALUE_IN_CENTS,
+                'currency' => config('services.stripe.currency', 'usd'),
+                'token_amount' => $betCost,
                 'balance_before' => $balanceBefore,
                 'balance_after' => $balanceAfter,
                 'provider' => 'internal',
-                'provider_transaction_id' =>
-                    'team_vote_' . $vote->id,
+                'provider_transaction_id' => 'team_vote_' . $vote->id,
                 'metadata' => json_encode([
                     'fixture_id' => $vote->fixture_id,
                     'bet_type' => 'team',
@@ -1060,7 +1047,6 @@ public function makeTeamVote(Request $request)
             "message" => __("messages.teamVoteSubmitted"),
             "data"    => $vote,
         ];
-
     } catch (\Exception $e) {
         $response = [
             "status"  => parent::statusCode("error"),
@@ -1576,6 +1562,126 @@ public function confirmTokenPurchase(Request $request)
     }
 }
 
+public function payWithSavedCard(Request $request)
+{
+    $validated = $this->validateRequest($request, [
+        'amount' => 'required|numeric|min:1',
+        'payment_method_id' => 'required|string',
+    ]);
+
+    $transaction = null;
+
+    try {
+        $user = parent::decryptToken();
+        $stripe = app(StripeService::class);
+
+        if (!$user->stripe_customer_id) {
+            throw new \Exception(__('messages.noCustomerRecord'));
+        }
+
+        $amount = (float) $validated['amount'];
+        $amountInCents = (int) round($amount * 100);
+        $tokens = (int) round($amount * 10);
+
+        $transaction = $this->Transaction::create([
+            'user_id' => $user->id,
+            'reference' => (string) Str::uuid(),
+            'type' => 'token_purchase',
+            'amount_in_cents' => $amountInCents,
+            'currency' => config('services.stripe.currency', 'usd'),
+            'token_amount' => (string) $tokens,
+            'status' => 'pending',
+        ]);
+
+        $charge = $stripe->chargeSavedPaymentMethod(
+            $user,
+            $validated['payment_method_id'],
+            $amountInCents,
+            $tokens
+        );
+
+        $transaction->update([
+            'provider_transaction_id' => $charge['payment_intent_id'],
+        ]);
+
+        // A saved card can still need bank authentication.
+        if ($charge['status'] === 'requires_action') {
+            return parent::sendResponse([
+                'status' => parent::statusCode('success'),
+                'message' => 'Additional authentication required.',
+                'data' => [
+                    'transaction_id' => $transaction->id,
+                    'payment_intent_id' => $charge['payment_intent_id'],
+                    'requires_action' => true,
+                    'client_secret' => $charge['client_secret'],
+                ],
+            ]);
+        }
+
+        if ($charge['status'] !== 'succeeded') {
+            throw new \Exception(__('messages.paymentFailed'));
+        }
+
+        // Charge succeeded synchronously — credit tokens right here, same atomic pattern as confirmTokenPurchase.
+        DB::transaction(function () use ($transaction, $user, $tokens) {
+            $lockedTransaction = $this->Transaction::whereKey($transaction->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedTransaction->status === 'completed') {
+                return;
+            }
+
+            $lockedUser = $this->User::whereKey($user->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $balanceBefore = (int) ($lockedUser->tokens ?? 0);
+            $balanceAfter = $balanceBefore + $tokens;
+
+            $lockedUser->tokens = (string) $balanceAfter;
+            $lockedUser->save();
+
+            $lockedTransaction->update([
+                'status' => 'completed',
+                'balance_before' => (string) $balanceBefore,
+                'balance_after' => (string) $balanceAfter,
+                'completed_at' => now(),
+            ]);
+        });
+
+        $user->refresh();
+        $transaction->refresh();
+
+        return parent::sendResponse([
+            'status' => parent::statusCode('success'),
+            'message' => 'Tokens purchased successfully.',
+            'data' => [
+                'transaction_id' => $transaction->id,
+                'transaction_reference' => $transaction->reference,
+                'payment_intent_id' => $charge['payment_intent_id'],
+                'status' => 'completed',
+                'amount_paid' => round($amountInCents / 100, 2),
+                'currency' => strtoupper($transaction->currency),
+                'purchased_tokens' => (string) $tokens,
+                'token_balance' => (string) $user->tokens,
+            ],
+        ]);
+    } catch (\Throwable $e) {
+        if ($transaction) {
+            $transaction->update([
+                'status' => 'failed',
+                'failure_reason' => $e->getMessage(),
+            ]);
+        }
+
+        return parent::sendResponse([
+            'status' => parent::statusCode('error'),
+            'message' => $e->getMessage(),
+        ]);
+    }
+}
+
 public function bettingResults(Request $request)
 {
     $rules = [
@@ -1656,6 +1762,231 @@ public function bettingResults(Request $request)
             'message' => $e->getMessage(),
         ];
     }
+
+    return parent::sendResponse($response);
+}
+
+public function joinJackpot(Request $request)
+{
+    $rules = [
+        'fixture_id' => 'required|exists:fixtures,id',
+        'predicted_home_score' => 'required|integer|min:0',
+        'predicted_away_score' => 'required|integer|min:0',
+        'predicted_scorers' => 'nullable|array',
+        'predicted_scorers.*.player_id' => 'required_with:predicted_scorers|exists:players,id',
+        'predicted_scorers.*.minute' => 'required_with:predicted_scorers|integer|min:0|max:130',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+    $buyIn = self::JACKPOT_BUY_IN;
+
+    try {
+        $user = parent::decryptToken();
+        $fixture = $this->Fixture::find($validated['fixture_id']);
+
+        if (now()->greaterThanOrEqualTo($fixture->starting_at)) {
+            return parent::sendResponse([
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.voteClosed"),
+            ]);
+        }
+
+        $entry = DB::transaction(function () use ($user, $validated, $buyIn) {
+            $lockedUser = $this->User->where('id', $user->id)->lockForUpdate()->first();
+
+            $alreadyEntered = $this->JackpotEntry
+                ->where('user_id', $lockedUser->id)
+                ->where('fixture_id', $validated['fixture_id'])
+                ->exists();
+
+            if ($alreadyEntered) {
+                throw new \Exception(__('messages.jackpotAlreadyEntered'));
+            }
+
+            $balanceBefore = (int) ($lockedUser->tokens ?? 0);
+
+            if ($balanceBefore < $buyIn) {
+                throw new \Exception(__('messages.insufficientTokens'));
+            }
+
+            $balanceAfter = $balanceBefore - $buyIn;
+            $lockedUser->tokens = (string) $balanceAfter;
+            $lockedUser->save();
+
+            $entry = $this->JackpotEntry->create([
+                'user_id' => $lockedUser->id,
+                'fixture_id' => $validated['fixture_id'],
+                'predicted_home_score' => $validated['predicted_home_score'],
+                'predicted_away_score' => $validated['predicted_away_score'],
+                'predicted_scorers' => $validated['predicted_scorers'] ?? [],
+                'tokens_used' => $buyIn,
+            ]);
+
+            $this->Transaction->create([
+                'reference' => (string) Str::uuid(),
+                'user_id' => $lockedUser->id,
+                'type' => 'bet',
+                'status' => 'completed',
+                'amount_in_cents' => $buyIn * self::TOKEN_VALUE_IN_CENTS,
+                'currency' => config('services.stripe.currency', 'usd'),
+                'token_amount' => $buyIn,
+                'balance_before' => $balanceBefore,
+                'balance_after' => $balanceAfter,
+                'provider' => 'internal',
+                'provider_transaction_id' => 'jackpot_entry_' . $entry->id,
+                'metadata' => json_encode([
+                    'fixture_id' => $entry->fixture_id,
+                    'jackpot_entry_id' => $entry->id,
+                ]),
+                'completed_at' => now(),
+            ]);
+
+            return $entry;
+        }, 3);
+
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.jackpotEntrySubmitted"),
+            "data"    => $entry,
+        ];
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+
+    return parent::sendResponse($response);
+}
+
+/*
+  Squad list for a fixture (both teams), for the jackpot's scorer
+  picker. Only players who are actually in this fixture's lineup are
+ * returned, so a prediction can't name someone who wasn't playing.
+ */
+public function fixtureSquad(Request $request)
+{
+    $rules = [
+        'fixture_id' => 'required|exists:fixtures,id',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+
+    $fixture = $this->Fixture::find($validated['fixture_id']);
+
+    $lineups = $this->FixtureLineup::with('player')
+        ->where('fixture_id', $fixture->id)
+        ->whereNotNull('player_id')
+        ->get();
+
+    $squad = [
+        'home_team_id' => $fixture->home_team_id,
+        'away_team_id' => $fixture->away_team_id,
+        'home_players' => $lineups
+            ->where('team_id', $fixture->home_team_id)
+            ->map(function ($lineup) {
+                return [
+                    'player_id' => $lineup->player_id,
+                    'name' => $lineup->player->display_name ?? $lineup->player->name,
+                    'jersey_number' => $lineup->jersey_number,
+                ];
+            })
+            ->values(),
+        'away_players' => $lineups
+            ->where('team_id', $fixture->away_team_id)
+            ->map(function ($lineup) {
+                return [
+                    'player_id' => $lineup->player_id,
+                    'name' => $lineup->player->display_name ?? $lineup->player->name,
+                    'jersey_number' => $lineup->jersey_number,
+                ];
+            })
+            ->values(),
+    ];
+
+    $response = [
+        "status"  => parent::statusCode("success"),
+        "message" => __("messages.squadFetched"),
+        "data"    => $squad,
+    ];
+
+    return parent::sendResponse($response);
+}
+
+public function teamMatchOdds(Request $request)
+{
+    $rules = [
+        'fixture_id' => 'required|exists:fixtures,id',
+    ];
+
+    $validated = $this->validateRequest($request, $rules);
+
+    $fixture = $this->Fixture::find($validated['fixture_id']);
+
+    $votes = $this->TeamVotes
+        ->where('fixture_id', $fixture->id)
+        ->get();
+
+    $totalVotes = $votes->count();
+
+    $homeWinVotes = $votes->filter(function ($vote) use ($fixture) {
+        return $vote->vote_type == 'best'
+            && (int) $vote->team_id == (int) $fixture->home_team_id;
+    })->count();
+
+    $awayWinVotes = $votes->filter(function ($vote) use ($fixture) {
+        return $vote->vote_type == 'best'
+            && (int) $vote->team_id == (int) $fixture->away_team_id;
+    })->count();
+
+    // "worst" (predicting a team loses) counts toward the other
+    // team's win column — predicting the away team loses is the
+    // same outcome as predicting the home team wins.
+    $homeWinVotes += $votes->filter(function ($vote) use ($fixture) {
+        return $vote->vote_type == 'worst'
+            && (int) $vote->team_id == (int) $fixture->away_team_id;
+    })->count();
+
+    $awayWinVotes += $votes->filter(function ($vote) use ($fixture) {
+        return $vote->vote_type == 'worst'
+            && (int) $vote->team_id == (int) $fixture->home_team_id;
+    })->count();
+
+    $tieVotes = $votes->filter(function ($vote) {
+        return $vote->vote_type == 'tie';
+    })->count();
+
+    $percent = function (int $count) use ($totalVotes) {
+        return $totalVotes > 0
+            ? $this->formatPercentage(($count / $totalVotes) * 100)
+            : $this->formatPercentage(100 / 3);
+    };
+
+    $data = [
+        'fixture_id' => $fixture->id,
+        'total_bets' => $totalVotes,
+        'home_win' => [
+            'team_id' => $fixture->home_team_id,
+            'bet_count' => $homeWinVotes,
+            'percentage' => $percent($homeWinVotes),
+        ],
+        'away_win' => [
+            'team_id' => $fixture->away_team_id,
+            'bet_count' => $awayWinVotes,
+            'percentage' => $percent($awayWinVotes),
+        ],
+        'tie' => [
+            'bet_count' => $tieVotes,
+            'percentage' => $percent($tieVotes),
+        ],
+        'bet_cost' => self::TEAM_MATCH_BET_COST,
+    ];
+
+    $response = [
+        "status"  => parent::statusCode("success"),
+        "message" => __("messages.oddsFetched"),
+        "data"    => $data,
+    ];
 
     return parent::sendResponse($response);
 }

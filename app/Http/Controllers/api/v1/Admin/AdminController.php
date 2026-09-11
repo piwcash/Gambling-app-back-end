@@ -5,6 +5,8 @@ namespace App\Http\Controllers\api\v1\Admin;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use App\Jobs\SendNotificationJob;
+use Illuminate\Support\Facades\Mail;
 
 class AdminController extends Controller
 {
@@ -141,7 +143,7 @@ class AdminController extends Controller
         $perPage = (int) $request->query('per_page', 10);
         $perPage = $perPage > 0 ? min($perPage, 50) : 10;
 
-        $query = $this->User::select('id', 'full_name', 'email', 'phone_number', 'profile_photo', 'status');
+        $query = $this->User::select('id', 'full_name', 'email', 'phone_number', 'profile_photo', 'tokens', 'status');
 
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -370,6 +372,40 @@ class AdminController extends Controller
     
         return parent::sendResponse($response);
     }
+    
+    public function sendNotificationToUsers(Request $request)
+{
+    $validated = $this->validateRequest($request, [
+        'title' => 'required',
+        'message' => 'required',
+    ]);
+
+    try {
+        $admin = parent::decryptToken();
+        $usersCount = $this->User::count();
+
+        SendNotificationJob::dispatch(
+            $validated['title'],
+            $validated['message'],
+            $admin->id
+        );
+
+        return parent::sendResponse([
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.notificationQueued"),
+            "data"    => [
+                "total_users" => $usersCount,
+                "title" => $validated['title'],
+                "message" => $validated['message'],
+            ],
+        ]);
+    } catch (\Exception $e) {
+        return parent::sendResponse([
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ]);
+    }
+}
    
    public function adminProfile(Request $request)
 {
@@ -454,15 +490,27 @@ class AdminController extends Controller
     public function getContactUs(Request $request)
     {
         try {
-            $queries = $this->ContactUs::get();
+            $perPage = (int) $request->query('per_page', 10);
+            $perPage = $perPage > 0 ? min($perPage, 100) : 10;
     
-            if ($queries->isEmpty()) {
-                $response = [
-                    "status"  => parent::statusCode("success"),
-                    "message" => __("messages.queriesNotFound"),
-                ];
-                return parent::sendResponse($response);
+            $search = $request->query('search');
+    
+            $query = $this->ContactUs::query();
+    
+            if (!empty($search)) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('name', 'LIKE', "%{$search}%")
+                        ->orWhere('email', 'LIKE', "%{$search}%")
+                        ->orWhere('phone_number', 'LIKE', "%{$search}%")
+                        ->orWhere('subject', 'LIKE', "%{$search}%")
+                        ->orWhere('message', 'LIKE', "%{$search}%");
+                });
             }
+    
+            $queries = $query
+                ->latest()
+                ->paginate($perPage)
+                ->appends($request->query());
     
             $response = [
                 "status"  => parent::statusCode("success"),
@@ -479,6 +527,60 @@ class AdminController extends Controller
             return parent::sendResponse($response);
         }
     }
+    
+    public function replyContactUs(Request $request, $id)
+{
+    $validated = $this->validateRequest($request, [
+        'subject' => 'required',
+        'message' => 'required',
+    ]);
+
+    try {
+        $query = $this->ContactUs::find($id);
+
+        if (!$query) {
+            return parent::sendResponse([
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.queryNotFound"),
+            ]);
+        }
+
+        if (empty($query->email)) {
+            return parent::sendResponse([
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.emailNotFound"),
+            ]);
+        }
+
+        $mail = parent::sendreply(
+            $validated['subject'],
+            $validated['message'],
+            $query->email
+        );
+
+        if (($mail['success'] ?? 0) != 1) {
+            return parent::sendResponse([
+                "status"  => parent::statusCode("error"),
+                "message" => $mail['message'] ?? __("messages.somethingWentWrong"),
+            ]);
+        }
+
+        $query->update([
+            'status' => 'replied',
+        ]);
+
+        return parent::sendResponse([
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.replySent"),
+            "data"    => $query,
+        ]);
+    } catch (\Exception $e) {
+        return parent::sendResponse([
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ]);
+    }
+}
 
     public function getReports()
     {
@@ -600,6 +702,122 @@ class AdminController extends Controller
                     })->values(),
                     'bets_by_league' => $betsByLeague,
                     'top_bettors' => $topBettors,
+                ],
+            ];
+        } catch (\Exception $e) {
+            $response = [
+                'status' => parent::statusCode('error'),
+                'message' => $e->getMessage(),
+            ];
+        }
+
+        return parent::sendResponse($response);
+    }
+    
+    public function getTransactions(Request $request)
+    {
+        try {
+            $perPage = (int) $request->query('per_page', 10);
+            $perPage = $perPage > 0 ? min($perPage, 100) : 10;
+
+            $tab = $request->query('tab', 'all');
+            $type = $request->query('type');
+            $status = $request->query('status');
+            $search = $request->query('search');
+
+            $query = $this->Transaction::with('user:id,full_name,email')
+                ->latest();
+
+            if ($tab == 'paid') {
+                $query->where('status', 'completed');
+            }
+
+            if ($tab == 'review') {
+                $query->where('status', 'pending');
+            }
+
+            if (!empty($type) && $type != 'all') {
+                $query->where('type', $type);
+            }
+
+            if (!empty($status) && $status != 'all') {
+                $statusAliases = [
+                    'paid' => 'completed',
+                    'review' => 'pending',
+                ];
+
+                $query->where('status', $statusAliases[$status] ?? $status);
+            }
+
+            if (!empty($search)) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('reference', 'LIKE', "%{$search}%")
+                        ->orWhereHas('user', function ($userQuery) use ($search) {
+                            $userQuery->where('full_name', 'LIKE', "%{$search}%")
+                                ->orWhere('email', 'LIKE', "%{$search}%");
+                        });
+                });
+            }
+
+            $transactions = $query
+                ->paginate($perPage)
+                ->appends($request->query());
+
+            $transactions->getCollection()->transform(function ($transaction) {
+                $typeLabels = [
+                    'token_purchase' => 'Vote package',
+                    'withdraw' => 'Withdrawal',
+                    'bet' => 'Bet',
+                    'won' => 'Win',
+                    'loss' => 'Loss',
+                ];
+
+                $statusLabels = [
+                    'completed' => 'Paid',
+                    'pending' => 'Review',
+                    'failed' => 'Failed',
+                ];
+
+                $amount = round($transaction->amount_in_cents / 100, 2);
+                $signedAmount = in_array($transaction->type, ['withdraw', 'loss'])
+                    ? -$amount
+                    : $amount;
+
+                return [
+                    'id' => $transaction->id,
+                    'transaction_id' => $transaction->reference,
+                    'reference' => $transaction->reference,
+                    'user_id' => $transaction->user_id,
+                    'username' => optional($transaction->user)->full_name,
+                    'email' => optional($transaction->user)->email,
+                    'type' => $transaction->type,
+                    'type_label' => $typeLabels[$transaction->type] ?? ucfirst($transaction->type),
+                    'votes' => (int) $transaction->token_amount,
+                    'amount' => $signedAmount,
+                    'amount_text' => ($signedAmount < 0 ? '-' : '') .
+                        strtoupper($transaction->currency) . ' ' .
+                        $this->formatDecimal(abs($signedAmount)),
+                    'status' => $transaction->status,
+                    'status_label' => $statusLabels[$transaction->status] ?? ucfirst($transaction->status),
+                    'provider' => $transaction->provider,
+                    'provider_transaction_id' => $transaction->provider_transaction_id,
+                    'failure_reason' => $transaction->failure_reason,
+                    'created_at' => $transaction->created_at,
+                    'completed_at' => $transaction->completed_at,
+                ];
+            });
+
+            $response = [
+                'status' => parent::statusCode('success'),
+                'message' => __('messages.transactionsFetched'),
+                'data' => [
+                    'summary' => [
+                        'all' => $this->Transaction::count(),
+                        'paid' => $this->Transaction::where('status', 'completed')->count(),
+                        'review' => $this->Transaction::where('status', 'pending')->count(),
+                        'failed' => $this->Transaction::where('status', 'failed')->count(),
+                    ],
+                    'transactions' => $transactions,
                 ],
             ];
         } catch (\Exception $e) {

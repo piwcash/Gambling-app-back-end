@@ -4,7 +4,6 @@ use App\Http\Controllers\api\v1\Admin\AuthController;
 use App\Http\Controllers\api\v1\Admin\AdminController;
 
 
-
 Route::prefix('v1/admin')->group(function () {
 
     Route::controller(AuthController::class)->group(function () {
@@ -31,8 +30,13 @@ Route::prefix('v1/admin')->group(function () {
         Route::get('/user/detail/{id}', 'getUserDetail');
         Route::get('/profile', 'adminProfile');
         Route::post('/toggle/notification', 'toggleNotification');
+        Route::get('/transactions', 'getTransactions');
         Route::get('/contact/us', 'getContactUs');
-        
+        Route::post('/notifications/send', 'sendNotificationToUsers');
+        Route::post('/contact/us/reply/{id}', 'replyContactUs');
+
+
+
 });    
 
 });

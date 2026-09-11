@@ -350,6 +350,10 @@ public function syncFixtureDetails(Fixture $fixture)
 
     // Update score + match info only
     $fixture->update([
+        'starting_at'    => $data['starting_at'] ?? $fixture->starting_at,
+        'state_id'       => $data['state_id'] ?? $fixture->state_id,
+        'season_id'      => $data['season_id'] ?? $fixture->season_id,
+        'result_info'    => $data['result_info'] ?? $fixture->result_info,
         'home_score'     => $homeScore,
         'away_score'     => $awayScore,
         'referee_name'   => $refereeName ?? $fixture->referee_name,

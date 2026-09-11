@@ -21,6 +21,10 @@ use App\Models\Transaction;
 use App\Models\UserCard;
 use App\Models\BettingResult;
 use App\Models\ConnectedAccount;
+use App\Models\JackpotEntry;
+use App\Models\VersusMatch;
+use App\Mail\SendCustomMail;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Auth;
@@ -61,6 +65,8 @@ abstract class Controller
         $this->UserCard = new UserCard();
         $this->BettingResult = new BettingResult();
         $this->ConnectedAccount = new ConnectedAccount();
+        $this->JackpotEntry = new JackpotEntry();
+        $this->VersusMatch = new VersusMatch();
         
 
     }
@@ -236,7 +242,7 @@ abstract class Controller
             }
         }
         
-        public function sendNotification($type, $data)
+         public function sendNotification($type, $data)
     {
         try {
             $title = "Hebe";
@@ -300,7 +306,7 @@ abstract class Controller
        
 
             // Generate Firebase JWT
-            $serviceAccountPath = public_path('Assets/files/firebase.json');
+            $serviceAccountPath = storage_path('app/public/firebase/firebase.json');
          
             $serviceAccount = json_decode(file_get_contents($serviceAccountPath), true);
             

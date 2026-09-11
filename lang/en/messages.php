@@ -75,7 +75,23 @@ return [
     'insufficientTokens' => 'Insufficient token balance.',
     'dashboardFetched' => 'Dashboard fetched successfully.',
     'reportsFetched' => 'Reports fetched successfully.',
-
+    'noCustomerRecord' => 'No Stripe customer record found.',
+    'paymentFailed' => 'Payment failed. Please try again.',
+    'notificationQueued' => 'Notification queued successfully.',
+    'replySent' => 'Reply sent successfully.',
+    'queryNotFound' => 'Query not found.',
+    'emailNotFound' => 'Email not found for this query.',
+    'jackpotAlreadyEntered' => 'You have already entered the jackpot for this fixture.',
+    'jackpotEntrySubmitted' => 'Jackpot entry submitted successfully.',
+    'versusCannotChallengeSelf' => 'You cannot challenge yourself.',
+    'versusRequestSent' => 'Versus request sent successfully.',
+    'versusMatchNotFound' => 'Versus match not found.',
+    'versusDeclined' => 'Versus request declined.',
+    'versusAccepted' => 'Versus request accepted.',
+    'versusStarted' => 'Versus match started successfully.',
+    'versusMatchesFetched' => 'Versus matches fetched successfully.',
+    'squadFetched' => 'Fixture squad fetched successfully.',
+    'oddsFetched' => 'Odds fetched successfully.',
     
 ]
 

@@ -681,4 +681,42 @@ public function createWithdrawalTransfer(string $accountId,int $amountInCents,ar
         $this->stripe->paymentMethods->detach($paymentMethodId);
     }
     
+   public function chargeSavedPaymentMethod(
+        $user,
+        string $paymentMethodId,
+        int $amountInCents,
+        int $tokens
+    ): array {
+        $this->stripe->customers->retrievePaymentMethod(
+            $user->stripe_customer_id,
+            $paymentMethodId,
+            []
+        );
+
+        $paymentIntent = $this->stripe->paymentIntents->create([
+            'amount' => $amountInCents,
+            'currency' => config('services.stripe.currency', 'usd'),
+            'customer' => $user->stripe_customer_id,
+            'payment_method' => $paymentMethodId,
+            'automatic_payment_methods' => [
+                'enabled' => true,
+                'allow_redirects' => 'never',
+            ],
+            'confirm' => true,
+            'metadata' => [
+                'type' => 'token_purchase',
+                'user_id' => (string) $user->id,
+                'tokens' => (string) $tokens,
+            ],
+        ]);
+
+        return [
+            'payment_intent_id' => $paymentIntent->id,
+            'client_secret' => $paymentIntent->client_secret,
+            'status' => $paymentIntent->status,
+            'amount_received' => $paymentIntent->amount_received,
+            'currency' => $paymentIntent->currency,
+        ];
+    }
+    
 }

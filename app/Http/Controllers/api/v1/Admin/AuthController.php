@@ -27,7 +27,7 @@ class AuthController extends Controller
             ]);
         }
 
-        //$admin->tokens()->delete();
+        $admin->tokens()->delete();
 
         $admin->update([
             'device_type'  => $request->device_type,

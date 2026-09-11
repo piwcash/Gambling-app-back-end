@@ -4,6 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\api\v1\UserController;
 use App\Http\Controllers\api\v1\SportsController;
+use App\Http\Controllers\api\v1\VersusController;
 
 //for admin api path
 require base_path('routes/v1/admin/admin.php');
@@ -64,9 +65,20 @@ Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:us
     Route::get('/fixture/odds', 'fixtureOdds');
     Route::post('/tokens/purchase', 'purchaseTokens');
     Route::post('/tokens/purchase/confirm', 'confirmTokenPurchase');
+    Route::post('/tokens/purchase/saved-card', 'payWithSavedCard');
+    Route::post('/jackpot/join', 'joinJackpot');
+    Route::get('/fixture/squad', 'fixtureSquad');
+    Route::get('/fixture/team-odds', 'teamMatchOdds');
     
-    
-    
+});
+
+// new VersusController group (auth:sanctum, role:user, prefix v1/versus)
+Route::controller(VersusController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/versus')->group(function(){
+    Route::post('/request', 'requestVersus');
+    Route::post('/{id}/respond', 'respondToVersus');
+    Route::post('/{id}/choose-team', 'chooseVersusTeam');
+    Route::get('/mine', 'myVersusMatches');
+    Route::get('/incoming', 'incomingVersusRequests');
 });
 
 Route::get('/user', function (Request $request) {

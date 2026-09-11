@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\DB;
 class UserController extends Controller
 {
     use AuthTrait;
+
+    // Convenience fee charged on token cash-outs.
+    private const CASH_OUT_FEE_PERCENT = 5;
     
     public function updateProfile(Request $request)
 {
@@ -426,9 +429,11 @@ public function withdrawTokens(Request $request)
         // $1 = 10 tokens
         $tokensRequired = (int) round($amount * 10);
 
-        // 10% admin fee
+        // Cash-out convenience fee.
+        $cashOutFeePercent = self::CASH_OUT_FEE_PERCENT;
+
         $adminFeeInCents = (int) round(
-            $amountInCents * 0.10
+            $amountInCents * ($cashOutFeePercent / 100)
         );
 
         $transferAmountInCents =
@@ -439,7 +444,8 @@ public function withdrawTokens(Request $request)
             $amountInCents,
             $tokensRequired,
             $adminFeeInCents,
-            $transferAmountInCents
+            $transferAmountInCents,
+            $cashOutFeePercent
         ) {
             $lockedUser = $this->User
                 ->where('id', $user->id)
@@ -484,7 +490,8 @@ public function withdrawTokens(Request $request)
                             $adminFeeInCents,
                         'transfer_amount_in_cents' =>
                             $transferAmountInCents,
-                        'admin_fee_percent' => 10,
+                        'admin_fee_percent' =>
+                            $cashOutFeePercent,
                     ]),
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -580,7 +587,8 @@ public function withdrawTokens(Request $request)
                     'services.stripe.currency',
                     'usd'
                 )),
-                'admin_fee_percent' => 10,
+                'admin_fee_percent' =>
+                    self::CASH_OUT_FEE_PERCENT,
                 'admin_fee' => $adminFeeInCents / 100,
                 'amount_transferred' =>
                     $transferAmountInCents / 100,
@@ -1062,7 +1070,6 @@ public function paymentWebhook(Request $request)
 
     return response('Webhook handled', 200);
 }
-
 public function getTransactions(Request $request)
 {
     try {
