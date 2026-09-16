@@ -31,6 +31,7 @@ return new class extends Migration
             $table->string('status')->default('1');
             $table->timestamp('email_verified_at')->nullable();
             $table->integer('is_term_condition_accepted')->default(0);
+            $table->string('is_otp_accepted')->nullable();
             $table->string('password')->nullable();
             $table->rememberToken();
             $table->timestamps();

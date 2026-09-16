@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Models\FixturePlayerVote;
+use App\Models\JackpotEntry;
 use App\Models\TeamVotes;
+use App\Models\VersusMatch;
 use App\Services\BettingResultService;
 use Illuminate\Console\Command;
 
@@ -50,6 +52,24 @@ class SettleBetsCommand extends Command
                         $query->where('state_id', 5);
                     }
                 )->pluck('fixture_id')
+            )
+            ->merge(
+                JackpotEntry::where('result', 'pending')
+                    ->whereHas(
+                        'fixture',
+                        function ($query) {
+                            $query->where('state_id', 5);
+                        }
+                    )->pluck('fixture_id')
+            )
+            ->merge(
+                VersusMatch::where('status', 'active')
+                    ->whereHas(
+                        'fixture',
+                        function ($query) {
+                            $query->where('state_id', 5);
+                        }
+                    )->pluck('fixture_id')
             )
             ->unique();
 

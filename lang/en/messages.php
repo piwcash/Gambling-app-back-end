@@ -92,7 +92,12 @@ return [
     'versusMatchesFetched' => 'Versus matches fetched successfully.',
     'squadFetched' => 'Fixture squad fetched successfully.',
     'oddsFetched' => 'Odds fetched successfully.',
-    
+    'samepassword' => 'New password cannot be the same as current password',
+    'versusTeamAlreadyTaken' => 'This team is already taken',
+    'jackpotsFetched' => 'Jackpots fetched successfully.',
+    'jackpotDetailsFetched' => 'Jackpot details fetched successfully.',
+    'jackpotDescription' => 'Predict the final score, every scorer, and every goal time correctly.',
+    'jackpotSubmissionReceived' => 'Match Submission Received',
 ]
 
 ?>

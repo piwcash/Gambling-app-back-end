@@ -109,10 +109,8 @@ class AdminController extends Controller
                 'data' => [
                     'stats' => [
                         'total_users' => $this->User::count(),
-                        'live_matches' => $this->Fixture::whereBetween('starting_at', [
-                                $liveFrom,
-                                $liveTo,
-                            ])
+                        'live_matches' => $this->Fixture::where('starting_at', '<=', $liveTo)
+                            ->where('starting_at', '>=', $liveFrom)
                             ->where(function ($query) {
                                 $query->where('state_id', '!=', 5)
                                     ->orWhereNull('state_id');
@@ -348,8 +346,7 @@ class AdminController extends Controller
                 return parent::sendResponse($response);
             }
     
-            $newStatus = $user->status == 'active' ? 'suspend' : 'active';
-    
+            $newStatus = $user->status == '1' ? '0' : '1';
             $user->update([
                 'status' => $newStatus,
             ]);
@@ -462,7 +459,7 @@ class AdminController extends Controller
                 return parent::sendResponse($response);
             }
     
-            $newStatus = $user->is_notification == 1 ? 0 : 1;
+            $newStatus = $user->status == '1' ? '0' : '1';
     
             $user->update([
                 'is_notification' => $newStatus,

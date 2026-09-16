@@ -67,18 +67,23 @@ Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:us
     Route::post('/tokens/purchase/confirm', 'confirmTokenPurchase');
     Route::post('/tokens/purchase/saved-card', 'payWithSavedCard');
     Route::post('/jackpot/join', 'joinJackpot');
+    Route::get('/jackpots', 'jackpots');
+    Route::get('/jackpot/details/{fixture_id}', 'jackpotDetails');
     Route::get('/fixture/squad', 'fixtureSquad');
     Route::get('/fixture/team-odds', 'teamMatchOdds');
     
 });
 
-// new VersusController group (auth:sanctum, role:user, prefix v1/versus)
+
+
 Route::controller(VersusController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/versus')->group(function(){
     Route::post('/request', 'requestVersus');
     Route::post('/{id}/respond', 'respondToVersus');
     Route::post('/{id}/choose-team', 'chooseVersusTeam');
     Route::get('/mine', 'myVersusMatches');
     Route::get('/incoming', 'incomingVersusRequests');
+    Route::get('/sent', 'sentVersusRequests');
+    Route::get('/{id}', 'showVersusMatch');
 });
 
 Route::get('/user', function (Request $request) {

@@ -175,7 +175,7 @@ public function resetPassword(Request $request)
         
         $response = [
             "status" => parent::statusCode("success"),
-            "message"=> __("messages.passwordChanged")
+            "message"=> __("messages.passwordchanged")
             ]; 
         
     }catch(\Exception $e){
@@ -191,13 +191,20 @@ public function resetPassword(Request $request)
 public function updateProfile(Request $request)
 {
     $rules = [
-        'name'             => 'required',
-        'current_password' => 'nullable',
-        'new_password'     => 'nullable',
-        'profile_photo'    => 'nullable',
+        'name'             => 'required|string|max:255',
+        'current_password' => 'nullable|required_with:new_password',
+        'new_password'     => 'nullable|required_with:current_password|min:6',
+        'profile_photo'    => 'nullable|image',
     ];
 
-    $validated = $this->validateRequest($request, $rules);
+    try {
+        $validated = $this->validateRequest($request, $rules);
+    } catch (\Illuminate\Validation\ValidationException $e) {
+        return parent::sendResponse([
+            "status"  => parent::statusCode("error"),
+            "message" => $e->validator->errors()->first(),
+        ]);
+    }
 
     try {
         $admin = auth()->user();
@@ -210,9 +217,17 @@ public function updateProfile(Request $request)
             if (!Hash::check($request->current_password, $admin->password)) {
                 return parent::sendResponse([
                     "status"  => parent::statusCode("error"),
-                    "message" => __("messages.wrongPassword"),
+                    "message" => __("messages.wrongpassword"),
                 ]);
             }
+
+            if ($request->current_password === $request->new_password) {
+                return parent::sendResponse([
+                    "status"  => parent::statusCode("error"),
+                    "message" => __("messages.samepassword"),
+                ]);
+            }
+
             $admin->update([
                 'password' => Hash::make($request->new_password),
             ]);

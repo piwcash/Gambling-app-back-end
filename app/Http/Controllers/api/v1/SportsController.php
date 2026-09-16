@@ -13,6 +13,8 @@ class SportsController extends Controller
     private const TEAM_MATCH_BET_COST = 25;
     private const JACKPOT_BUY_IN = 1000;
     private const JACKPOT_PAYOUT = 50000;
+    private const JACKPOT_ADMIN_FEE_PERCENT = 5;
+
     
     private function formatPercentage($value)
     {
@@ -1858,6 +1860,146 @@ public function joinJackpot(Request $request)
 
     return parent::sendResponse($response);
 }
+
+public function jackpots(Request $request)
+{
+    try {
+        $user = parent::decryptToken();
+ 
+        $fixtures = $this->Fixture
+            ->with(['homeTeam', 'awayTeam'])
+            ->where('starting_at', '>', now())
+            ->orderBy('starting_at', 'asc')
+            ->get();
+ 
+        $myEntries = $this->JackpotEntry
+            ->where('user_id', $user->id)
+            ->whereIn('fixture_id', $fixtures->pluck('id'))
+            ->get()
+            ->keyBy('fixture_id');
+ 
+        // Live pool per fixture = sum of everyone's buy-in on that fixture,
+        // minus the admin fee — this is what actually gets paid out,
+        // not the fixed JACKPOT_PAYOUT number.
+        $poolByFixture = $this->JackpotEntry
+            ->whereIn('fixture_id', $fixtures->pluck('id'))
+            ->selectRaw('fixture_id, SUM(tokens_used) as total_pool')
+            ->groupBy('fixture_id')
+            ->pluck('total_pool', 'fixture_id');
+ 
+        $jackpots = $fixtures->values()->map(function ($fixture, $index) use ($myEntries, $poolByFixture) {
+            $entry = $myEntries->get($fixture->id);
+            $totalPool = (int) ($poolByFixture->get($fixture->id) ?? 0);
+            $adminFee = (int) round($totalPool * self::JACKPOT_ADMIN_FEE_PERCENT / 100);
+ 
+            return [
+                'fixture_id' => $fixture->id,
+                'title' => 'Jackpot ' . ($index + 1),
+                'home_team_name' => $fixture->homeTeam->name ?? null,
+                'away_team_name' => $fixture->awayTeam->name ?? null,
+                'entry_fee' => self::JACKPOT_BUY_IN,
+                'prize_pool' => max(0, $totalPool - $adminFee),
+                'description' => __('messages.jackpotDescription'),
+                'has_entered' => (bool) $entry,
+                'submission_status' => $entry ? __('messages.jackpotSubmissionReceived') : null,
+            ];
+        });
+ 
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.jackpotsFetched"),
+            "data"    => $jackpots,
+        ];
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+ 
+    return parent::sendResponse($response);
+}
+ 
+/*
+  Details of a single jackpot (the fixture) plus the current user's
+  submitted entry, if any — score prediction, home team name, and
+  each predicted goal scorer with the player's name and minute.
+ */
+public function jackpotDetails(Request $request, $fixture_id)
+{
+    try {
+        $user = parent::decryptToken();
+ 
+        $fixture = $this->Fixture->with(['homeTeam', 'awayTeam'])->find($fixture_id);
+ 
+        if (!$fixture) {
+            return parent::sendResponse([
+                "status"  => parent::statusCode("error"),
+                "message" => __("messages.fixtureNotFound"),
+            ]);
+        }
+ 
+        $entry = $this->JackpotEntry
+            ->where('user_id', $user->id)
+            ->where('fixture_id', $fixture_id)
+            ->first();
+ 
+        $totalPool = (int) $this->JackpotEntry
+            ->where('fixture_id', $fixture_id)
+            ->sum('tokens_used');
+        $adminFee = (int) round($totalPool * self::JACKPOT_ADMIN_FEE_PERCENT / 100);
+        $livePrizePool = max(0, $totalPool - $adminFee);
+ 
+        $entryData = null;
+ 
+        if ($entry) {
+            $playerIds = collect($entry->predicted_scorers ?? [])->pluck('player_id');
+            $players = $this->Player->whereIn('id', $playerIds)->get()->keyBy('id');
+ 
+            $entryData = [
+                'predicted_home_score' => $entry->predicted_home_score,
+                'predicted_away_score' => $entry->predicted_away_score,
+                'home_team_name' => $fixture->homeTeam->name ?? null,
+                'result' => $entry->result,
+                'tokens_won' => $entry->tokens_won,
+                'scorers' => collect($entry->predicted_scorers ?? [])
+                    ->values()
+                    ->map(function ($scorer, $index) use ($players) {
+                        $player = $players->get($scorer['player_id'] ?? null);
+ 
+                        return [
+                            'goal_number' => $index + 1,
+                            'player_id' => $scorer['player_id'] ?? null,
+                            'player_name' => $player->display_name ?? ($player->name ?? null),
+                            'minute' => ($scorer['minute'] ?? '') . "'",
+                        ];
+                    }),
+            ];
+        }
+ 
+        $response = [
+            "status"  => parent::statusCode("success"),
+            "message" => __("messages.jackpotDetailsFetched"),
+            "data"    => [
+                'fixture_id' => $fixture->id,
+                'entry_fee' => self::JACKPOT_BUY_IN,
+                'prize_pool' => $livePrizePool,
+                'description' => __('messages.jackpotDescription'),
+                'has_entered' => (bool) $entry,
+                'submission_status' => $entry ? __('messages.jackpotSubmissionReceived') : null,
+                'entry' => $entryData,
+            ],
+        ];
+    } catch (\Exception $e) {
+        $response = [
+            "status"  => parent::statusCode("error"),
+            "message" => $e->getMessage(),
+        ];
+    }
+ 
+    return parent::sendResponse($response);
+}
+ 
 
 /*
   Squad list for a fixture (both teams), for the jackpot's scorer

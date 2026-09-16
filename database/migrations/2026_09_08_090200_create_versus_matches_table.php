@@ -16,6 +16,7 @@ return new class extends Migration
             $table->foreignId('fixture_id')->nullable()->constrained()->nullOnDelete();
             // Chosen by the challenger, once the fixture is set.
             $table->foreignId('challenger_team_id')->nullable()->constrained('teams')->nullOnDelete();
+            $table->foreignId('opponent_team_id')->nullable()->constrained('teams')->nullOnDelete();
             $table->unsignedInteger('bet_amount');
             $table->enum('status', [
                 'pending',           // waiting on opponent to accept/decline
