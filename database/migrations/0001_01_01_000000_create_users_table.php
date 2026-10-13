@@ -24,6 +24,16 @@ return new class extends Migration
             $table->string('stripe_customer_id')->nullable()->unique()->after('tokens');
             $table->string('otp')->nullable();
             $table->string('otp_expire_at')->nullable();
+            $table->string('role')->default('user')->index();
+            $table->date('date_of_birth')->nullable();
+            $table->string('ssn')->nullable();
+            $table->string('house_flat_number')->nullable();
+            $table->string('street_area_locality')->nullable();
+            $table->string('city')->nullable();
+            $table->string('state')->nullable();
+            $table->string('postal_code')->nullable();
+            $table->string('document_type')->nullable();
+            $table->string('document_front')->nullable();
             $table->integer('is_notification')->default(1);
             $table->string('device_type')->nullable();
             $table->string('device_token')->nullable();

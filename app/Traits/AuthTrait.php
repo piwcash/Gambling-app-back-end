@@ -24,6 +24,7 @@ trait AuthTrait
         'phone_number' => 'required|unique:users',
         'password' => 'required',
         'is_term_condition_accepted' => 'required|in:1',
+        'is_otp_accepted' => 'required|in:1',
     ];
     
     $validated = $this->validateRequest($request, $rules);
@@ -40,6 +41,7 @@ trait AuthTrait
                 'password' => Hash::make($request->password),
                 'step' => 1,
                 'is_term_condition_accepted' => $request->is_term_condition_accepted,
+                'is_otp_accepted' => $request->is_otp_accepted,
                 'otp'  => $otp,
                 'device_type' => $request->device_type,
                 'device_token' => $request->device_token,
