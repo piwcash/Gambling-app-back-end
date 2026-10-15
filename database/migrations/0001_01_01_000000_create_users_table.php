@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('country')->nullable();
             $table->string('phone_number')->nullable();
             $table->string('tokens')->nullable();
-            $table->string('stripe_customer_id')->nullable()->unique()->after('tokens');
+            $table->string('stripe_customer_id')->nullable()->unique();
             $table->string('otp')->nullable();
             $table->string('otp_expire_at')->nullable();
             $table->string('role')->default('user')->index();
@@ -68,8 +68,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('users');
-        Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('sessions');
+        Schema::dropIfExists('password_reset_tokens');
+        Schema::dropIfExists('users');
     }
 };

@@ -1109,4 +1109,157 @@ public function getTransactions(Request $request)
     return parent::sendResponse($response);
 }
 
+public function completeAgentProfile(Request $request)
+{
+    $validated = $this->validateRequest($request, [
+        'full_name' => 'required',
+        'date_of_birth' => 'required|date|before:today',
+        'ssn' => 'required',
+        'country' => 'required',
+        'profile_photo' => 'nullable',
+    ]);
+
+    try {
+        $user = parent::decryptToken();
+        $photo = $user->profile_photo;
+
+        if ($request->hasFile('profile_photo')) {
+            $upload = $this->uploadSingleFile(
+                'profile_photo',
+                'profile_pictures',
+                $request
+            );
+
+            if ($upload['success'] != 1) {
+                throw new \Exception($upload['message']);
+            }
+
+            $photo = $upload['fileName'];
+        }
+
+        $user->update([
+            'full_name' => trim($validated['full_name']),
+            'date_of_birth' => $validated['date_of_birth'],
+            'ssn' => $validated['ssn'],
+            'country' => strtoupper($validated['country']),
+            'profile_photo' => $photo,
+            'step' => max((int) $user->step, 3),
+        ]);
+
+        $stripe = app(\App\Services\StripeService::class);
+
+        if (!$user->stripe_customer_id) {
+            $customer = $stripe->createCustomer([
+                'countryCode' => '',
+                'phoneNumber' => $user->phone_number ?? '',
+                'fullName' => $user->full_name,
+                'email' => $user->email,
+            ]);
+
+            if (($customer['status'] ?? 0) != 1) {
+                throw new \Exception(
+                    $customer['message'] ?? 'Unable to create Stripe customer.'
+                );
+            }
+
+            $user->update([
+                'stripe_customer_id' => $customer['customerID'],
+            ]);
+        }
+
+        $connectedAccount = \App\Models\ConnectedAccount::where(
+            'user_id',
+            $user->id
+        )->first();
+
+        if (!$connectedAccount) {
+            $nameParts = preg_split('/\s+/', $user->full_name, 2);
+
+            $account = $stripe->createAccount([
+                'email' => $user->email,
+                'country' => $user->country,
+                'firstName' => $nameParts[0] ?? '',
+                'lastName' => $nameParts[1] ?? $nameParts[0] ?? '',
+                'countryCode' => '',
+                'phoneNumber' => $user->phone_number ?? '',
+            ]);
+
+            if (($account['status'] ?? 0) != 1) {
+                throw new \Exception(
+                    $account['message']
+                        ?? 'Unable to create Stripe connected account.'
+                );
+            }
+
+            $connectedAccount = \App\Models\ConnectedAccount::create([
+                'user_id' => $user->id,
+                'stripe_account_id' => $account['accountID'],
+            ]);
+        }
+
+        $onboardingUrl = $stripe->createOnboardingLink(
+            $connectedAccount->stripe_account_id
+        );
+
+        return parent::sendResponse([
+            'status' => parent::statusCode('success'),
+            'message' => __('messages.profilecreated'),
+            'data' => array_merge($user->toArray(), [
+                'stripe_account_id' => $connectedAccount->stripe_account_id,
+                'stripe_onboarding_url' => $onboardingUrl,
+            ]),
+        ]);
+    } catch (\Exception $e) {
+        return parent::sendResponse([
+            'status' => parent::statusCode('error'),
+            'message' => $e->getMessage(),
+        ]);
+    }
+}
+
+public function completeAgentAddress(Request $request)
+{
+    $user = parent::decryptToken();
+
+    $user->update([
+        'house_flat_number' => $request->house_flat_number,
+        'street_area_locality' => $request->street_area_locality,
+        'city' => $request->city,
+        'state' => $request->state,
+        'postal_code' => $request->postal_code,
+        'country' => $request->country,
+        'step' => 4,
+    ]);
+
+    return parent::sendResponse([
+        'status' => parent::statusCode('success'),
+        'message' => 'Address saved successfully.',
+        'data' => $user,
+    ]);
+}
+
+public function uploadAgentDocument(Request $request)
+{
+    $user = parent::decryptToken();
+
+    $fileName = $user->document_front;
+
+    if ($request->hasFile('document_front')) {
+        $upload = $this->uploadSingleFile('document_front', 'agent_documents', $request);
+        $fileName = $upload['success'] == 1 ? $upload['fileName'] : $fileName;
+    }
+
+    $user->update([
+        'document_type' => $request->document_type,
+        'document_front' => $fileName,
+        'step' => 5,
+    ]);
+
+    return parent::sendResponse([
+        'status' => parent::statusCode('success'),
+        'message' => 'Document uploaded successfully.',
+        'data' => $user,
+    ]);
+}
+
 }

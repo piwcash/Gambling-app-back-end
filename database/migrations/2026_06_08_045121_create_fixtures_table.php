@@ -22,9 +22,9 @@ return new class extends Migration
             $table->string('venue_name')->nullable();
             $table->string('venue_city_name')->nullable();
             $table->text('venue_address')->nullable();
-            $table->string('referee_name')->nullable()->after('venue_address');
-            $table->integer('attendance')->nullable()->after('referee_name');
-            $table->string('weather_report')->nullable()->after('attendance');
+            $table->string('referee_name')->nullable();
+            $table->integer('attendance')->nullable();
+            $table->string('weather_report')->nullable();
             $table->timestamp('starting_at');
             $table->integer('home_score')->default(0);
             $table->integer('away_score')->default(0);
@@ -32,6 +32,7 @@ return new class extends Migration
             $table->json('home_statistics')->nullable();
             $table->json('away_statistics')->nullable();
             $table->timestamps();
+
             $table->index('starting_at');
         });
     }

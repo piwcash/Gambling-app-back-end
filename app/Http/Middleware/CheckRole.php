@@ -27,9 +27,15 @@ class CheckRole
             $allowed = false;
 
             foreach ($roles as $role) {
-                if ($role == 'admin' && $isAdmin) $allowed = true;
-                if ($role == 'user'  && $isUser)  $allowed = true;
-
+                if ($role == 'admin' && $authUser instanceof \App\Models\Admin) {
+                    $allowed = true;
+                }
+            
+                if ($authUser instanceof \App\Models\User) {
+                    if (($authUser->role ?? 'user') == $role) {
+                        $allowed = true;
+                    }
+                }
             }
 
             if (!$allowed) {

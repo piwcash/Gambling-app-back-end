@@ -21,6 +21,7 @@ trait AuthTrait
      public function signUp(Request $request)
 {
     $rules = [
+        'role' => 'required|in:user,agent',
         'phone_number' => 'required|unique:users',
         'password' => 'required',
         'is_term_condition_accepted' => 'required|in:1',
@@ -36,6 +37,7 @@ trait AuthTrait
            
         $user = $this->User::create(
             [
+                'role' => $request->role,
                 'email' => $request->email,
                 'phone_number' => $request->phone_number,
                 'password' => Hash::make($request->password),
@@ -126,14 +128,23 @@ public function verifyOtp(Request $request)
 public function login(Request $request)
 {
     $rules = [
-        'phone_number' => 'required',
+        'role' => 'required|in:user,agent',
         'password' => 'required',
+        'email' => 'nullable|email|required_without:phone_number',
+        'phone_number' => 'nullable|required_without:email',
     ];
 
     $validated = $this->validateRequest($request, $rules);
 
     try{
-        $user = $this->User::where('phone_number', $validated['phone_number'])->first();
+        $query = $this->User::where('role', $request->role);
+        if ($request->filled('email')) {
+            $query->where('email', $request->email);
+        } else {
+            $query->where('phone_number', $request->phone_number);
+        }
+        
+        $user = $query->first();
 
         if(!$user || !Hash::check($validated['password'], $user->password)){
             return parent::sendResponse([
