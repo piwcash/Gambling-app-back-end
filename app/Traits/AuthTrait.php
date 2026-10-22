@@ -18,17 +18,20 @@ use App\Services\TwilioService;
 
 trait AuthTrait
 {
-     public function signUp(Request $request)
+public function signUp(Request $request)
 {
     $rules = [
-        'role' => 'required|in:user,agent',
-        'phone_number' => 'required|unique:users',
+        'role' => 'nullable|in:user,agent',
+        'email' => 'nullable|email|unique:users,email|required_without:phone_number',
+        'phone_number' => 'nullable|unique:users,phone_number|required_without:email',
         'password' => 'required',
         'is_term_condition_accepted' => 'required|in:1',
-        'is_otp_accepted' => 'required|in:1',
     ];
     
-    $validated = $this->validateRequest($request, $rules);
+    $validated = $this->validateRequest($request, $rules, [
+        'email.unique' => __('messages.emailExists'),
+        'phone_number.unique' => __('messages.phoneExists'),
+    ]);
 
 
     try {
@@ -37,13 +40,12 @@ trait AuthTrait
            
         $user = $this->User::create(
             [
-                'role' => $request->role,
+                'role' => $validated['role'] ?? 'user',
                 'email' => $request->email,
                 'phone_number' => $request->phone_number,
                 'password' => Hash::make($request->password),
                 'step' => 1,
                 'is_term_condition_accepted' => $request->is_term_condition_accepted,
-                'is_otp_accepted' => $request->is_otp_accepted,
                 'otp'  => $otp,
                 'device_type' => $request->device_type,
                 'device_token' => $request->device_token,
@@ -67,10 +69,15 @@ trait AuthTrait
             "token" => $token,];
 
 
+    } catch (UniqueConstraintViolationException $e) {
+        $response = [
+            'status' => parent::statusCode('error'),
+            'message' => __('messages.signupAccountExists'),
+        ];
     } catch (\Exception $e) {
         $response = [
             "status" => parent::statusCode("error"),
-            "message" => $e->getMessage(),
+            "message" => __('messages.somethingWentWrong'),
         ];
     }
     

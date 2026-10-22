@@ -23,6 +23,7 @@ use App\Models\BettingResult;
 use App\Models\ConnectedAccount;
 use App\Models\JackpotEntry;
 use App\Models\VersusMatch;
+use App\Models\AgentNote;
 use App\Mail\SendCustomMail;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Http\Request;
@@ -67,7 +68,8 @@ abstract class Controller
         $this->ConnectedAccount = new ConnectedAccount();
         $this->JackpotEntry = new JackpotEntry();
         $this->VersusMatch = new VersusMatch();
-        
+        $this->AgentNote = new AgentNote();
+
 
     }
     

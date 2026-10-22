@@ -1116,6 +1116,7 @@ public function completeAgentProfile(Request $request)
         'date_of_birth' => 'required|date|before:today',
         'ssn' => 'required',
         'country' => 'required',
+        'email'  => 'required',
         'profile_photo' => 'nullable',
     ]);
 
@@ -1143,6 +1144,7 @@ public function completeAgentProfile(Request $request)
             'ssn' => $validated['ssn'],
             'country' => strtoupper($validated['country']),
             'profile_photo' => $photo,
+            'email' => $validated['email'],
             'step' => max((int) $user->step, 3),
         ]);
 

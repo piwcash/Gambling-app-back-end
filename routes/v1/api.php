@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\api\v1\UserController;
 use App\Http\Controllers\api\v1\SportsController;
 use App\Http\Controllers\api\v1\VersusController;
+use App\Http\Controllers\api\v1\AgentController;
 
 require base_path('routes/v1/admin/admin.php');
 
@@ -35,6 +36,14 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:agen
     Route::post('/address', 'completeAgentAddress');
     Route::post('/document', 'uploadAgentDocument');
     });
+
+//agent controller routes    
+Route::controller(AgentController::class)->middleware(['auth:sanctum', 'role:agent'])->prefix('v1/agent')->group(function () {
+    Route::post('/notes', 'addNote');
+    Route::get('/notes', 'getNotes');
+    Route::delete('/notes/{id}', 'deleteNote')->whereNumber('id');
+});    
+
 
 // User-only APIs.
 Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/user')->group(function () {

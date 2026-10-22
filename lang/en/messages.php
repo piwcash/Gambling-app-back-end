@@ -69,6 +69,8 @@ return [
     'bettingResultUpdated' => 'Betting results updated successfully.',
     'bettingResultsFetched' => 'Betting results fetched successfully.',
     'emailExists' => 'Email already exists.',
+    'phoneExists' => 'Phone number already exists.',
+    'signupAccountExists' => 'An account with these details already exists. Please log in or reset your password.',
     'transactionsFetched' => 'Transactions fetched successfully.',
     'withdrawalSubmitted' => 'Withdrawal request submitted successfully.',
     'stripeAccountNotReady' => 'Complete your Stripe payout setup first.',
