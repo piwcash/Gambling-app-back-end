@@ -100,6 +100,12 @@ return [
     'jackpotDetailsFetched' => 'Jackpot details fetched successfully.',
     'jackpotDescription' => 'Predict the final score, every scorer, and every goal time correctly.',
     'jackpotSubmissionReceived' => 'Match Submission Received',
+    'clientAdded' => 'Client added successfully.',
+    'clientsFetched' => 'Clients fetched successfully.',
+    'clientDetailFetched' => 'Client detail fetched successfully.',
+    'clientNotFound' => 'Client not found.',
+    'clientDeleted' => 'Client deleted successfully.',
+    'clientStatusUpdated' => 'Client status updated successfully.',
 ]
 
 ?>

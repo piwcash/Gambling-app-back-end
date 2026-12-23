@@ -44,4 +44,12 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserCard::class);
     }
+    
+    public function agentClients()
+    {
+        return $this->hasMany(
+            AgentClient::class,
+            'agent_id'
+        );
+    }
 }

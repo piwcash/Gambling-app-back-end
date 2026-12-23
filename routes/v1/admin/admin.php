@@ -24,6 +24,8 @@ Route::prefix('v1/admin')->group(function () {
         Route::get('/dashboard', 'dashboard');
         Route::get('/reports', 'getReports');
         Route::get('/users', 'getUsers');
+        Route::get('/agents', 'getAgents');
+        Route::get('/agent/detail/{id}', 'getAgentDetail');
         Route::get('/leagues', 'getLeagues');
         Route::get('/matches', 'getMatches');
         Route::post('/update/user/status/{id}', 'toggleUserStatus');

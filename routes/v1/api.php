@@ -6,6 +6,8 @@ use App\Http\Controllers\api\v1\UserController;
 use App\Http\Controllers\api\v1\SportsController;
 use App\Http\Controllers\api\v1\VersusController;
 use App\Http\Controllers\api\v1\AgentController;
+use App\Http\Controllers\api\v1\LotteryController;
+
 
 require base_path('routes/v1/admin/admin.php');
 
@@ -29,6 +31,10 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
     Route::get('/self/profile', 'getSelfProfile');
     Route::get('/notifications', 'getNotifications');
     });
+    
+Route::controller(LotteryController::class)->middleware(['auth:sanctum', 'role:user,agent'])->prefix('v1/lottery')->group(function () {
+    Route::get('/latest', 'latest');
+    });    
 
 // Agent-only APIs.
 Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:agent'])->prefix('v1/agent')->group(function () {
@@ -41,12 +47,21 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:agen
 Route::controller(AgentController::class)->middleware(['auth:sanctum', 'role:agent'])->prefix('v1/agent')->group(function () {
     Route::post('/notes', 'addNote');
     Route::get('/notes', 'getNotes');
-    Route::delete('/notes/{id}', 'deleteNote')->whereNumber('id');
+    Route::delete('/notes/{id}', 'deleteNote');
+    Route::post('/add/client', 'addClient');
+    Route::get('/clients', 'getClients');
+    Route::delete('/client/{id}', 'deleteClient');
+    Route::get('/client/detail/{id}', 'getClientDetail');
+    Route::post('/update/client/status/{id}', 'toggleClientStatus');
+    Route::get('/dashboard', 'dashboard');
+    Route::get('/bets', 'bets');
+
+
 });    
 
 
 // User-only APIs.
-Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/user')->group(function () {
+Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user,agent'])->prefix('v1/user')->group(function () {
     Route::post('/complete/profile', 'completeProfile');
     Route::post('/update/profile', 'updateProfile');
     Route::post('/teams/favorite/add', 'addFavoriteTeam');
@@ -61,7 +76,7 @@ Route::controller(UserController::class)->middleware(['auth:sanctum', 'role:user
     });
 
 // Sports APIs.
-Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/sport')->group(function () {
+Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:user,agent'])->prefix('v1/sport')->group(function () {
     Route::get('/league', 'leagues');
     Route::get('/fixtures', 'fixtures');
     Route::get('/fixture/details/{id}', 'fixtureDetails');
@@ -87,7 +102,7 @@ Route::controller(SportsController::class)->middleware(['auth:sanctum', 'role:us
     });
 
 // Versus APIs.
-Route::controller(VersusController::class)->middleware(['auth:sanctum', 'role:user'])->prefix('v1/versus')->group(function () {
+Route::controller(VersusController::class)->middleware(['auth:sanctum', 'role:user,agent'])->prefix('v1/versus')->group(function () {
     Route::post('/request', 'requestVersus');
     Route::post('/{id}/respond', 'respondToVersus');
     Route::post('/{id}/choose-team', 'chooseVersusTeam');

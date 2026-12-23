@@ -27,60 +27,76 @@ public function signUp(Request $request)
         'password' => 'required',
         'is_term_condition_accepted' => 'required|in:1',
     ];
-    
+
     $validated = $this->validateRequest($request, $rules, [
         'email.unique' => __('messages.emailExists'),
         'phone_number.unique' => __('messages.phoneExists'),
     ]);
 
-
     try {
-        //$otp = $this->generateOtp();
-         $otp = 1111;
-           
-        $user = $this->User::create(
-            [
-                'role' => $validated['role'] ?? 'user',
-                'email' => $request->email,
-                'phone_number' => $request->phone_number,
-                'password' => Hash::make($request->password),
-                'step' => 1,
-                'is_term_condition_accepted' => $request->is_term_condition_accepted,
-                'otp'  => $otp,
-                'device_type' => $request->device_type,
-                'device_token' => $request->device_token,
-            ]
-        );
 
-            $token = parent::encryptToken($user);
-            $user = $this->User::find($user->id);
-            
-        //     app(TwilioService::class)->sendSms(
-        //     $validated['phone_number'],
-        //     "Your Sports-Betting verification code is {$otp}"
-        // );
-            
-            // Mail::to($request->email)->send (new VerifySignup($otp));
-            
-            $response =[
+        // For testing
+        // $otp = 1111;
+
+        // For production
+        $otp = $this->generateOtp();
+
+        $user = $this->User::create([
+            'role' => $validated['role'] ?? 'user',
+            'email' => $request->email,
+            'phone_number' => $request->phone_number,
+            'password' => Hash::make($request->password),
+            'step' => 1,
+            'is_term_condition_accepted' => $request->is_term_condition_accepted,
+            'otp' => $otp,
+            'device_type' => $request->device_type,
+            'device_token' => $request->device_token,
+        ]);
+
+        $token = parent::encryptToken($user);
+
+        $user = $this->User::find($user->id);
+
+        // Send OTP only when signup is through phone number
+        if (!empty($request->phone_number)) {
+
+            app(TwilioService::class)->sendOtp(
+                $request->phone_number,
+                $otp
+            );
+        }
+
+        // Send OTP only when signup is through email
+        // if (!empty($request->email)) {
+
+        //     Mail::to($request->email)
+        //         ->send(new VerifySignup($otp));
+        // }
+
+        $response = [
             "status" => parent::statusCode("success"),
             "message" => __('messages.register'),
             "data" => $user,
-            "token" => $token,];
-
+            "token" => $token,
+        ];
 
     } catch (UniqueConstraintViolationException $e) {
+
         $response = [
             'status' => parent::statusCode('error'),
             'message' => __('messages.signupAccountExists'),
         ];
+
     } catch (\Exception $e) {
+
+        \Log::error('Signup Error: ' . $e->getMessage());
+
         $response = [
             "status" => parent::statusCode("error"),
             "message" => __('messages.somethingWentWrong'),
         ];
     }
-    
+
     return parent::sendResponse($response);
 }
 

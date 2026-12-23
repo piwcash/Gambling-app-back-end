@@ -37,6 +37,8 @@ return [
     'twilio' => [
     'sid'   => env('TWILIO_SID'),
     'token' => env('TWILIO_AUTH_TOKEN'),
+    'verify_service_sid' => env('TWILIO_VERIFY_SERVICE_SID'),
+
     ],
     
     'stripe' => [
@@ -52,6 +54,11 @@ return [
         'return_url' => env('STRIPE_RETURN_URL', env('APP_URL')),
         'refresh_url' => env('STRIPE_REFRESH_URL', env('APP_URL')),
         
+    ],
+    
+    'us_lottery' => [
+    'api_key' => env('US_LOTTERY_API_KEY'),
+    'base_url' => 'https://uslotteryapi.com/api/v1',
     ],
 
     'slack' => [

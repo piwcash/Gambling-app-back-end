@@ -25,6 +25,7 @@ use App\Models\JackpotEntry;
 use App\Models\VersusMatch;
 use App\Models\AgentNote;
 use App\Mail\SendCustomMail;
+use App\Models\AgentClient;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -69,7 +70,7 @@ abstract class Controller
         $this->JackpotEntry = new JackpotEntry();
         $this->VersusMatch = new VersusMatch();
         $this->AgentNote = new AgentNote();
-
+        $this->AgentClient = new AgentClient();
 
     }
     

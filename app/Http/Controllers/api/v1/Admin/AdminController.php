@@ -141,7 +141,8 @@ class AdminController extends Controller
         $perPage = (int) $request->query('per_page', 10);
         $perPage = $perPage > 0 ? min($perPage, 50) : 10;
 
-        $query = $this->User::select('id', 'full_name', 'email', 'phone_number', 'profile_photo', 'tokens', 'status');
+        $query = $this->User::select('id', 'full_name', 'email', 'phone_number', 'profile_photo', 'tokens', 'status')
+            ->where('role', 'user');
 
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
@@ -151,8 +152,8 @@ class AdminController extends Controller
         }
 
         $members = $query->latest()
-                         ->paginate($perPage)
-                         ->appends($request->query());
+            ->paginate($perPage)
+            ->appends($request->query());
 
         $members->getCollection()->transform(function ($member) {
             $member->plan = 'none';
@@ -173,6 +174,172 @@ class AdminController extends Controller
 
     return parent::sendResponse($response);
 }
+
+    public function getAgents(Request $request)
+    {
+        $validated = $this->validateRequest($request, [
+            'search' => 'nullable|string|max:255',
+            'status' => 'nullable|in:all,active,inactive,suspended',
+            'page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:1|max:50',
+        ]);
+
+        try {
+            $perPage = (int) $request->query('per_page', 10);
+            $perPage = $perPage > 0 ? min($perPage, 50) : 10;
+    
+            $query = $this->User::query()->where('role', 'agent');
+
+            $totalAgents = (clone $query)->count();
+            $activeAgents = (clone $query)->whereIn('status', ['1', 'active'])->count();
+            $stats = [
+                'total_agents' => $totalAgents,
+                'active_agents' => $activeAgents,
+                'active_percentage' => $totalAgents > 0
+                    ? round($activeAgents / $totalAgents * 100, 2) : 0,
+                'total_players' => $this->AgentClient
+                    ->whereIn('agent_id', (clone $query)->select('id'))->count(),
+                'agent_balance' => round((float) (clone $query)->sum('tokens') * 0.10, 2),
+                'currency' => strtoupper(config('services.stripe.currency', 'usd')),
+            ];
+
+            $statuses = [
+                'active' => ['1', 'active'],
+                'inactive' => ['0', 'inactive', 'deactivated'],
+                'suspended' => ['suspend', 'suspended'],
+            ];
+            $status = $validated['status'] ?? 'all';
+            if ($status !== 'all') {
+                $query->whereIn('status', $statuses[$status]);
+            }
+    
+            if ($search = $request->query('search')) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('full_name', 'LIKE', "%{$search}%")
+                      ->orWhere('email', 'LIKE', "%{$search}%")
+                      ->orWhere('phone_number', 'LIKE', "%{$search}%");
+                    $id = preg_replace('/^AG-/i', '', trim($search));
+                    if (ctype_digit($id)) {
+                        $q->orWhere('id', $id);
+                    }
+                });
+            }
+    
+            $agents = $query->latest()
+                ->orderByDesc('id')
+                ->paginate($perPage)
+                ->appends($request->query());
+    
+            $agents->getCollection()->transform(function ($agent) {
+                $agent->plan = 'none';
+                $agent->agent_code = 'AG-' . $agent->id;
+                $agent->registration_date = $agent->created_at;
+                $status = (string) $agent->status;
+                if (in_array($status, ['1', 'active'], true)) {
+                    $agent->status_label = 'active';
+                } elseif (in_array($status, ['suspend', 'suspended'], true)) {
+                    $agent->status_label = 'suspended';
+                } else {
+                    $agent->status_label = 'inactive';
+                }
+                return $agent;
+            });
+    
+            $response = [
+                'status' => parent::statusCode('success'),
+                'message' => __('messages.agentsFetched'),
+                'stats' => $stats,
+                'data' => $agents,
+            ];
+        } catch (\Exception $e) {
+            report($e);
+    
+            $response = [
+                'status' => parent::statusCode('error'),
+                'message' => $e->getMessage(),
+            ];
+        }
+    
+        return parent::sendResponse($response);
+    }
+    
+    public function getAgentDetail(Request $request, $id)
+    {
+        $admin = parent::decryptToken();
+        $validated = $this->validateRequest($request, [
+            'players_page' => 'nullable|integer|min:1',
+            'transactions_page' => 'nullable|integer|min:1',
+            'per_page' => 'nullable|integer|min:1|max:50',
+        ]);
+
+        $agent = $this->User::where('role', 'agent')->find($id);
+        if (!$agent) {
+            return parent::sendResponse([
+                'status' => 404,
+                'message' => 'Agent not found.',
+            ]);
+        }
+
+        $perPage = $validated['per_page'] ?? 10;
+        $players = $this->AgentClient->where('agent_id', $agent->id)
+            ->select('id', 'full_name', 'email', 'phone_number', 'profile_photo', 'status', 'created_at')
+            ->latest()->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'players_page')
+            ->appends($request->query());
+
+        $transactions = $this->Transaction->where('user_id', $agent->id);
+        $earnings = (clone $transactions)->where('type', 'won')
+            ->where('status', 'completed')->sum('amount_in_cents');
+        $recentTransactions = $transactions->latest()->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'transactions_page')
+            ->appends($request->query());
+        $recentTransactions->getCollection()->transform(function ($transaction) {
+            return [
+                'id' => $transaction->id,
+                'reference' => $transaction->reference,
+                'type' => $transaction->type,
+                'status' => $transaction->status,
+                'amount' => round($transaction->amount_in_cents / 100, 2),
+                'currency' => strtoupper($transaction->currency),
+                'token_amount' => (int) $transaction->token_amount,
+                'created_at' => $transaction->created_at,
+            ];
+        });
+
+        $status = (string) $agent->status;
+        $statusLabel = 'inactive';
+        if (in_array($status, ['1', 'active'], true)) {
+            $statusLabel = 'active';
+        } elseif (in_array($status, ['suspend', 'suspended'], true)) {
+            $statusLabel = 'suspended';
+        }
+
+        return parent::sendResponse([
+            'status' => 200,
+            'message' => 'Agent details fetched successfully.',
+            'data' => [
+                'agent' => [
+                    'id' => $agent->id,
+                    'agent_code' => 'AG-' . $agent->id,
+                    'full_name' => $agent->full_name,
+                    'email' => $agent->email,
+                    'phone_number' => $agent->phone_number,
+                    'profile_photo' => $agent->profile_photo,
+                    'status' => $agent->status,
+                    'status_label' => $statusLabel,
+                    'created_at' => $agent->created_at,
+                ],
+                'stats' => [
+                    'managed_players' => $players->total(),
+                    'wallet_balance' => round((int) $agent->getRawOriginal('tokens') * 0.10, 2),
+                    'total_earnings' => round($earnings / 100, 2),
+                    'currency' => strtoupper(config('services.stripe.currency', 'usd')),
+                ],
+                'players' => $players,
+                'transactions' => $recentTransactions,
+            ],
+        ]);
+    }
     
     public function getUserDetail($id)
     {
